@@ -1,0 +1,331 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Wake Me There</title>
+<meta name="description" content="Never miss your bus or train stop. Pick your stop, lock in a distance, and a loud alarm wakes you before you get there.">
+<meta name="theme-color" content="#0b3d2e">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg">
+<link rel="apple-touch-icon" href="icon.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="vendor/leaflet.css">
+<style>
+/* VOICE: calm, clear wayfinding for a sleepy rider
+   IDEA: a transit destination sign
+   PICTURE: the live map with your stop and its wake-up ring
+   COLOUR/TYPE: deep route green, signal yellow accent, Overpass
+   LAYOUT: full-bleed map, search on top, sign-style control card at bottom */
+:root{--green:#0b3d2e;--route:#0b6e4f;--sign:#ffc629;--ink:#13221c;--card:#fff;--muted:#5b6b64;--alarm:#c4161c}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;font:16px/1.45 Overpass,system-ui,sans-serif;color:var(--ink);background:var(--green);overflow:hidden}
+#map{position:fixed;inset:0}
+button,input{font:inherit}
+.top{position:fixed;left:0;right:0;top:0;padding:max(12px,env(safe-area-inset-top)) 12px 0;z-index:500;display:flex;gap:8px}
+.search{flex:1;display:flex;background:var(--card);border-radius:14px;box-shadow:0 4px 16px #0003;overflow:hidden}
+.search input{flex:1;border:0;padding:13px 14px;font-size:16px;outline:none;background:transparent;color:var(--ink)}
+.icon{width:48px;height:48px;border:0;background:var(--card);color:var(--route);font-size:20px;cursor:pointer}
+.round{border-radius:14px;box-shadow:0 4px 16px #0003}
+.results{position:fixed;left:12px;right:12px;top:calc(max(12px,env(safe-area-inset-top)) + 56px);z-index:600;background:var(--card);border-radius:14px;box-shadow:0 8px 24px #0004;max-height:50vh;overflow:auto;display:none}
+.results button{display:block;width:100%;text-align:left;border:0;border-bottom:1px solid #e6ebe8;background:none;padding:12px 14px;cursor:pointer;color:var(--ink)}
+.results button b{display:block}
+.results small{color:var(--muted)}
+.panel{position:fixed;left:0;right:0;bottom:0;z-index:500;padding:0 12px max(12px,env(safe-area-inset-bottom))}
+.card{background:var(--card);border-radius:20px;box-shadow:0 -4px 24px #0003;overflow:hidden;max-width:560px;margin:0 auto}
+.sign{background:var(--green);color:var(--sign);padding:12px 16px;font-weight:800;font-size:20px;letter-spacing:.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sign small{display:block;color:#cfe3da;font-weight:400;font-size:13px;letter-spacing:0}
+.body{padding:12px 16px 16px}
+.row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+label{font-weight:600}
+input[type=range]{width:100%;accent-color:var(--route);height:32px}
+.btn{border:0;border-radius:12px;padding:12px 16px;min-height:48px;font-weight:800;cursor:pointer}
+.primary{background:var(--route);color:#fff;flex:1}
+.primary:disabled{background:#9db5ab}
+.ghost{background:#eef3f0;color:var(--route)}
+.stop{background:var(--alarm)}
+.chips{display:flex;gap:6px;overflow-x:auto;padding:4px 0 10px}
+.chip{flex:none;border:1px solid #cfdcd5;background:#fff;border-radius:999px;padding:8px 12px;cursor:pointer;color:var(--ink)}
+.status{margin:8px 0 0;color:var(--muted);font-size:14px}
+.tip{margin:6px 0 0;font-size:13px;color:var(--muted)}
+/* Riding screen: dark, big distance, keeps the screen awake */
+.ride,.ring{position:fixed;inset:0;z-index:1000;display:none;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:24px}
+.ride{background:#000;color:#7fa898}
+.ride .dist{font-size:clamp(56px,18vw,96px);font-weight:800;line-height:1;color:#cfe3da}
+.ride .to{font-size:20px;margin:8px 0 4px;color:var(--sign);max-width:90vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ride p{max-width:320px;font-size:14px}
+.ring{background:var(--alarm);color:#fff;animation:pulse 1s infinite alternate}
+.ring h1{font-size:clamp(32px,9vw,48px);line-height:1.05;margin:0 0 12px}
+.ring .btn{background:#fff;color:var(--alarm);width:100%;max-width:360px;min-height:88px;font-size:22px;margin-top:40px}
+@keyframes pulse{to{background:#7d0b0f}}
+@media (prefers-reduced-motion:reduce){.ring{animation:none}}
+.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:50%;z-index:2000;background:#13221cee;color:#fff;padding:10px 16px;border-radius:12px;display:none;max-width:90vw;text-align:center}
+.dlg{position:fixed;inset:0;z-index:1500;background:#0007;display:none;align-items:flex-end;justify-content:center;padding:12px}
+.dlg .card{width:100%;padding:16px}
+.dlg input{width:100%;padding:12px;border:1px solid #cfdcd5;border-radius:10px;font-size:16px;margin:8px 0 12px}
+.leaflet-control-attribution{font-size:10px}
+</style>
+</head>
+<body>
+<div id="map"></div>
+
+<div class="top">
+  <form class="search" id="searchForm" autocomplete="off">
+    <input id="q" type="search" placeholder="Search your stop, e.g. Kandy station" enterkeyhint="search">
+    <button class="icon" aria-label="Search">⌕</button>
+  </form>
+  <button class="icon round" id="locate" aria-label="My location">◎</button>
+</div>
+<div class="results" id="results"></div>
+
+<div class="panel">
+  <div class="card">
+    <div class="sign" id="sign">Choose your stop<small>Search above, or tap the map</small></div>
+    <div class="body">
+      <div class="chips" id="chips"></div>
+      <label for="radius">Wake me <span id="radiusText">500 m</span> before my stop</label>
+      <input id="radius" type="range" min="200" max="5000" step="100" value="500">
+      <div class="row">
+        <button class="btn ghost" id="saveBtn" disabled>☆ Save stop</button>
+        <button class="btn primary" id="startBtn" disabled>Start alarm</button>
+      </div>
+      <p class="status" id="status"></p>
+      <p class="tip">Keep this page open while you travel. The screen stays on (dimmed) so GPS keeps working.</p>
+    </div>
+  </div>
+</div>
+
+<div class="ride" id="ride">
+  <div class="dist" id="rideDist">—</div>
+  <div class="to" id="rideTo"></div>
+  <p id="rideInfo">Waiting for GPS…</p>
+  <p>Leave this screen open. Put your phone face-down if you like. It will ring when you're near.</p>
+  <button class="btn ghost" id="cancelBtn" style="margin-top:24px">Cancel trip</button>
+</div>
+
+<div class="ring" id="ring">
+  <h1>Wake up!<br>Your stop is near</h1>
+  <div id="ringTo" style="font-size:20px"></div>
+  <div id="ringDist" style="opacity:.85"></div>
+  <button class="btn" id="dismissBtn">I'm awake — stop alarm</button>
+</div>
+
+<div class="dlg" id="saveDlg">
+  <form class="card" id="saveForm">
+    <label for="saveName">Save this stop as</label>
+    <input id="saveName" maxlength="40">
+    <div class="row"><button type="button" class="btn ghost" id="saveCancel">Cancel</button><button class="btn primary">Save</button></div>
+  </form>
+</div>
+<div class="toast" id="toast"></div>
+
+<script src="vendor/leaflet.js"></script>
+<script>
+{
+const $ = id => document.getElementById(id);
+const NOM = 'https://nominatim.openstreetmap.org';
+const store = {
+  get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch { return d; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} }
+};
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmt = m => m >= 1000 ? (m / 1000).toFixed(1) + ' km' : Math.round(m) + ' m';
+const short = n => String(n).split(',')[0];
+function dist(a, b, c, d) {
+  const R = 6371000, r = x => x * Math.PI / 180;
+  const h = Math.sin(r(c - a) / 2) ** 2 + Math.cos(r(a)) * Math.cos(r(c)) * Math.sin(r(d - b) / 2) ** 2;
+  return 2 * R * Math.atan2(Math.sqrt(h), Math.sqrt(1 - h));
+}
+let toastT;
+function toast(msg, ms = 3000) { const t = $('toast'); t.textContent = msg; t.style.display = 'block'; clearTimeout(toastT); toastT = setTimeout(() => t.style.display = 'none', ms); }
+
+// ---------- Map ----------
+const map = L.map('map', { zoomControl: false, attributionControl: true }).setView([6.9271, 79.8612], 12);
+L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap' }).addTo(map);
+const pinIcon = L.divIcon({ className: '', iconSize: [30, 40], iconAnchor: [15, 40],
+  html: '<svg width="30" height="40" viewBox="0 0 30 40"><path d="M15 1C7 1 1 7 1 15c0 10 14 24 14 24s14-14 14-24C29 7 23 1 15 1z" fill="#c4161c" stroke="#fff" stroke-width="2"/><circle cx="15" cy="15" r="5" fill="#fff"/></svg>' });
+const meIcon = L.divIcon({ className: '', iconSize: [18, 18], iconAnchor: [9, 9],
+  html: '<div style="width:18px;height:18px;border-radius:50%;background:#1a73e8;border:3px solid #fff;box-shadow:0 0 0 6px #1a73e833"></div>' });
+let dest = null, marker = null, circle = null, me = null, myPos = null;
+
+function radius() { return +$('radius').value; }
+function setDest(stop, recenter = true) {
+  dest = stop;
+  const ll = [stop.lat, stop.lon];
+  if (!marker) marker = L.marker(ll, { icon: pinIcon }).addTo(map); else marker.setLatLng(ll);
+  if (!circle) circle = L.circle(ll, { radius: radius(), color: '#0b6e4f', weight: 2, fillOpacity: .15 }).addTo(map);
+  else circle.setLatLng(ll).setRadius(radius());
+  if (recenter) map.setView(ll, 15);
+  $('sign').innerHTML = esc(short(stop.name)) + '<small>' + (myPos ? fmt(dist(myPos.lat, myPos.lon, stop.lat, stop.lon)) + ' from you' : 'Your stop') + '</small>';
+  $('startBtn').disabled = false; $('saveBtn').disabled = false;
+}
+map.on('click', async e => {
+  if (tracking) return;
+  const p = { name: 'Dropped pin', lat: e.latlng.lat, lon: e.latlng.lng };
+  setDest(p, false);
+  try {
+    const r = await fetch(`${NOM}/reverse?format=jsonv2&zoom=17&lat=${p.lat}&lon=${p.lon}`);
+    const j = await r.json();
+    const name = j.name || j.display_name;
+    if (name && dest === p) setDest({ ...p, name }, false);
+  } catch {}
+});
+
+// ---------- My location (preview) ----------
+let previewWatch = null;
+function showMe(pos) {
+  myPos = { lat: pos.coords.latitude, lon: pos.coords.longitude };
+  if (!me) me = L.marker([myPos.lat, myPos.lon], { icon: meIcon, interactive: false }).addTo(map);
+  else me.setLatLng([myPos.lat, myPos.lon]);
+}
+function startPreview(center) {
+  if (!navigator.geolocation) { toast('This browser has no GPS access'); return; }
+  if (previewWatch == null) previewWatch = navigator.geolocation.watchPosition(p => {
+    const first = !myPos; showMe(p);
+    if (first && center && !dest) map.setView([myPos.lat, myPos.lon], 15);
+  }, err => { if (err.code === 1) toast('Please allow location access for this site'); }, { enableHighAccuracy: true, maximumAge: 10000 });
+}
+$('locate').onclick = () => { if (myPos) map.setView([myPos.lat, myPos.lon], 16); else { toast('Finding you…'); startPreview(true); } };
+
+// ---------- Search ----------
+$('searchForm').onsubmit = async e => {
+  e.preventDefault();
+  const q = $('q').value.trim(); if (!q || tracking) return;
+  $('q').blur();
+  const c = myPos || map.getCenter(), lat = c.lat, lon = c.lon ?? c.lng, d = 1;
+  const url = `${NOM}/search?format=jsonv2&limit=8&q=${encodeURIComponent(q)}&viewbox=${lon - d},${lat + d},${lon + d},${lat - d}`;
+  const box = $('results'); box.style.display = 'block'; box.innerHTML = '<button disabled>Searching…</button>';
+  try {
+    const list = await (await fetch(url)).json();
+    if (!list.length) { box.innerHTML = '<button disabled>No places found. Try another name, or tap the map.</button>'; return; }
+    box.innerHTML = list.map((r, i) => `<button data-i="${i}"><b>${esc(short(r.display_name))}</b><small>${esc(r.display_name.split(',').slice(1, 4).join(','))}</small></button>`).join('');
+    box.onclick = ev => {
+      const b = ev.target.closest('button[data-i]'); if (!b) return;
+      const r = list[+b.dataset.i]; box.style.display = 'none';
+      setDest({ name: r.display_name, lat: +r.lat, lon: +r.lon });
+    };
+  } catch { box.innerHTML = '<button disabled>Search failed. Check your internet.</button>'; }
+};
+map.on('movestart', () => $('results').style.display = 'none');
+
+// ---------- Radius ----------
+$('radius').value = store.get('radius', 500);
+function radiusChanged() { $('radiusText').textContent = fmt(radius()); if (circle) circle.setRadius(radius()); store.set('radius', radius()); }
+$('radius').oninput = radiusChanged; radiusChanged();
+
+// ---------- Saved stops ----------
+function renderChips() {
+  const s = store.get('stops', []);
+  $('chips').style.display = s.length ? 'flex' : 'none';
+  $('chips').innerHTML = s.map((x, i) => `<button class="chip" data-i="${i}">★ ${esc(x.name)}</button>`).join('');
+}
+$('chips').onclick = e => { const b = e.target.closest('[data-i]'); if (b && !tracking) setDest(store.get('stops', [])[+b.dataset.i]); };
+$('chips').oncontextmenu = e => {
+  const b = e.target.closest('[data-i]'); if (!b) return; e.preventDefault();
+  const s = store.get('stops', []); const [gone] = s.splice(+b.dataset.i, 1); store.set('stops', s); renderChips();
+  toast('Removed ' + gone.name);
+};
+$('saveBtn').onclick = () => { $('saveName').value = short(dest.name); $('saveDlg').style.display = 'flex'; $('saveName').focus(); };
+$('saveCancel').onclick = () => $('saveDlg').style.display = 'none';
+$('saveForm').onsubmit = e => {
+  e.preventDefault();
+  const name = $('saveName').value.trim() || short(dest.name);
+  const s = store.get('stops', []).filter(x => x.name !== name); s.push({ name, lat: dest.lat, lon: dest.lon });
+  store.set('stops', s); renderChips(); $('saveDlg').style.display = 'none'; toast('Saved. Long-press a saved stop to delete it.');
+};
+renderChips();
+
+// ---------- Alarm sound ----------
+let ctx = null, siren = null;
+function unlockAudio() {
+  ctx = ctx || new (window.AudioContext || window.webkitAudioContext)();
+  if (ctx.state === 'suspended') ctx.resume();
+  const o = ctx.createOscillator(), g = ctx.createGain(); g.gain.value = 0.0001; o.connect(g).connect(ctx.destination); o.start(); o.stop(ctx.currentTime + 0.05);
+}
+function startSiren() {
+  if (!ctx) return;
+  ctx.resume();
+  const g = ctx.createGain(); g.gain.value = 0.9; g.connect(ctx.destination);
+  const o = ctx.createOscillator(); o.type = 'square'; o.connect(g); o.start();
+  let hi = false;
+  const tick = setInterval(() => { hi = !hi; o.frequency.setValueAtTime(hi ? 1250 : 880, ctx.currentTime); }, 350);
+  siren = { o, g, tick };
+}
+function stopSiren() { if (!siren) return; clearInterval(siren.tick); try { siren.o.stop(); } catch {} siren.g.disconnect(); siren = null; }
+
+// ---------- Screen wake lock ----------
+let wakeLock = null;
+async function keepAwake() { try { if ('wakeLock' in navigator) wakeLock = await navigator.wakeLock.request('screen'); } catch {} }
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible' && tracking) keepAwake();
+  if (document.visibilityState === 'hidden' && tracking) hiddenAt = Date.now();
+});
+let hiddenAt = 0;
+
+// ---------- Trip ----------
+let tracking = false, watchId = null, ringing = false, vibT = null;
+async function startTrip() {
+  if (!dest) return;
+  if (!navigator.geolocation) { toast('This browser has no GPS access'); return; }
+  unlockAudio();
+  if ('Notification' in window && Notification.permission === 'default') { try { await Notification.requestPermission(); } catch {} }
+  tracking = true; ringing = false;
+  store.set('trip', { dest, r: radius() });
+  $('rideTo').textContent = 'to ' + short(dest.name);
+  $('rideDist').textContent = '—'; $('rideInfo').textContent = 'Waiting for GPS…';
+  $('ride').style.display = 'flex';
+  await keepAwake();
+  if (previewWatch != null) { navigator.geolocation.clearWatch(previewWatch); previewWatch = null; }
+  watchId = navigator.geolocation.watchPosition(onFix, err => {
+    $('rideInfo').textContent = err.code === 1 ? 'Location permission denied. Allow it in your browser settings.' : 'GPS signal weak… still trying';
+  }, { enableHighAccuracy: true, maximumAge: 3000, timeout: 30000 });
+}
+function onFix(pos) {
+  if (!tracking || ringing) return;
+  showMe(pos);
+  const d = dist(myPos.lat, myPos.lon, dest.lat, dest.lon);
+  $('rideDist').textContent = fmt(d);
+  $('rideInfo').textContent = `Alarm at ${fmt(radius())} · GPS ±${Math.round(pos.coords.accuracy)} m`;
+  document.title = fmt(d) + ' · Wake Me There';
+  if (d <= radius()) ring(d);
+}
+function ring(d) {
+  ringing = true;
+  $('ride').style.display = 'none';
+  $('ringTo').textContent = short(dest.name); $('ringDist').textContent = fmt(d) + ' away';
+  $('ring').style.display = 'flex';
+  startSiren();
+  const buzz = () => navigator.vibrate && navigator.vibrate([800, 400, 800, 400, 800]);
+  buzz(); vibT = setInterval(buzz, 3200);
+  if ('Notification' in window && Notification.permission === 'granted' && navigator.serviceWorker?.ready) {
+    navigator.serviceWorker.ready.then(r => r.showNotification('Wake up! Your stop is near', {
+      body: fmt(d) + ' to ' + short(dest.name), requireInteraction: true, vibrate: [800, 400, 800], tag: 'arrive', icon: 'icon.svg'
+    })).catch(() => {});
+  }
+  setTimeout(() => { if (ringing) endTrip(); }, 5 * 60 * 1000);
+}
+function endTrip() {
+  tracking = false; ringing = false;
+  if (watchId != null) navigator.geolocation.clearWatch(watchId); watchId = null;
+  stopSiren(); clearInterval(vibT); navigator.vibrate && navigator.vibrate(0);
+  try { wakeLock && wakeLock.release(); } catch {} wakeLock = null;
+  store.set('trip', null);
+  $('ride').style.display = 'none'; $('ring').style.display = 'none';
+  document.title = 'Wake Me There';
+  navigator.serviceWorker?.ready.then(r => r.getNotifications({ tag: 'arrive' })).then(ns => ns && ns.forEach(n => n.close())).catch(() => {});
+  startPreview(false);
+}
+$('startBtn').onclick = startTrip;
+$('cancelBtn').onclick = endTrip;
+$('dismissBtn').onclick = endTrip;
+
+// ---------- Boot ----------
+const last = store.get('trip', null);
+if (last && last.dest) { $('radius').value = last.r; radiusChanged(); setDest(last.dest); $('status').textContent = 'Your last trip was interrupted. Tap Start alarm to resume.'; }
+startPreview(true);
+if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+}
+</script>
+</body>
+</html>

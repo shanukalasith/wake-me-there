@@ -1,0 +1,14 @@
+{
+  "name": "Wake Me There",
+  "short_name": "Wake Me There",
+  "description": "Alarm that wakes you before your bus or train stop.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0b3d2e",
+  "theme_color": "#0b3d2e",
+  "icons": [
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
+  ]
+}
