@@ -1,5 +1,5 @@
 // Caches the app shell so it opens instantly and works on weak signal.
-const CACHE = 'wmt-v1';
+const CACHE = 'wmt-v2';
 const SHELL = ['./', './index.html', './manifest.webmanifest', './icon.svg', './vendor/leaflet.js', './vendor/leaflet.css'];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)));
