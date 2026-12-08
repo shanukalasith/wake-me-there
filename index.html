@@ -88,7 +88,7 @@ input[type=range]{width:100%;accent-color:var(--route);height:32px}
       <input id="radius" type="range" min="200" max="5000" step="100" value="500">
       <div class="row">
         <button class="btn ghost" id="saveBtn" disabled>☆ Save</button>
-        <button class="btn ghost" id="dirBtn" disabled>Route</button>
+        <button class="btn ghost" id="dirBtn" disabled title="Bus and train directions in Google Maps">Bus/Train ↗</button>
         <button class="btn primary" id="startBtn" disabled>Start alarm</button>
       </div>
       <p class="status" id="status"></p>
@@ -165,7 +165,31 @@ function setDest(stop, recenter = true) {
   if (recenter) map.setView(ll, 15);
   $('sign').innerHTML = esc(short(stop.name)) + '<small>' + (myPos ? fmt(dist(myPos.lat, myPos.lon, stop.lat, stop.lon)) + ' from you' : 'Your stop') + '</small>';
   $('startBtn').disabled = false; $('saveBtn').disabled = false; $('dirBtn').disabled = false;
+  if (routeFor !== stop.lat + ',' + stop.lon) { clearRoute(); routeTry = 0; drawRoute(); } else if (routeInfo) $('sign').querySelector('small').textContent = routeInfo;
 }
+// ---------- Road route on our map (OpenStreetMap routing) ----------
+let routeLine = null, routeFor = null, routeInfo = '', routeTry = 0;
+async function drawRoute() {
+  if (!dest || !myPos || Date.now() - routeTry < 20000 && !routeFor) return;
+  routeTry = Date.now();
+  const key = dest.lat + ',' + dest.lon;
+  if (routeFor === key) return;
+  routeFor = key;
+  try {
+    const u = `https://router.project-osrm.org/route/v1/driving/${myPos.lon},${myPos.lat};${dest.lon},${dest.lat}?overview=full&geometries=geojson`;
+    const j = await (await fetch(u)).json();
+    if (routeFor !== key || !j.routes || !j.routes.length) return;
+    const r = j.routes[0];
+    const pts = r.geometry.coordinates.map(c => [c[1], c[0]]);
+    if (routeLine) routeLine.setLatLngs(pts);
+    else routeLine = L.polyline(pts, { color: '#0b6e4f', weight: 6, opacity: .75 }).addTo(map);
+    routeInfo = `${fmt(r.distance)} by road · about ${Math.max(1, Math.round(r.duration / 60 * 1.3))} min by bus`;
+    $('sign').querySelector('small').textContent = routeInfo;
+    if (!tracking) map.fitBounds(routeLine.getBounds(), { paddingTopLeft: [20, 80], paddingBottomRight: [20, 260] });
+  } catch { routeFor = null; }
+}
+function clearRoute() { if (routeLine) { map.removeLayer(routeLine); routeLine = null; } routeFor = null; routeInfo = ''; }
+
 map.on('click', async e => {
   if (tracking) return;
   const p = { name: 'Dropped pin', lat: e.latlng.lat, lon: e.latlng.lng };
@@ -185,6 +209,7 @@ function showMe(pos) {
   if (!me) me = L.marker([myPos.lat, myPos.lon], { icon: meIcon, interactive: false }).addTo(map);
   else me.setLatLng([myPos.lat, myPos.lon]);
   if (window.LiveShare) window.LiveShare.fix(pos, tracking ? dest : null);
+  if (dest && !routeFor) drawRoute();
 }
 function startPreview(center) {
   if (!navigator.geolocation) { toast('This browser has no GPS access'); return; }
