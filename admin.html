@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Admin · Wake Me There</title>
+<meta name="robots" content="noindex">
+<link rel="stylesheet" href="vendor/leaflet.css">
+<style>
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;font:15px/1.4 Overpass,system-ui,sans-serif;color:#13221c}
+.wrap{display:grid;grid-template-columns:320px 1fr;height:100%}
+aside{background:#0b3d2e;color:#fff;display:flex;flex-direction:column;overflow:hidden}
+aside h1{margin:0;padding:16px;font-size:20px;color:#ffc629}
+#count{padding:0 16px 10px;color:#cfe3da}
+#list{overflow:auto;flex:1}
+.u{display:block;width:100%;text-align:left;border:0;border-top:1px solid #ffffff1a;background:none;color:#fff;padding:10px 16px;cursor:pointer;font:inherit}
+.u small{display:block;color:#a9c7ba}
+.u.old{opacity:.5}
+#map{height:100%}
+.msg{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:#0b3d2e;color:#fff;z-index:2000;padding:24px;text-align:center}
+.msg button{min-height:48px;padding:0 20px;border:0;border-radius:12px;background:#fff;color:#0b3d2e;font:800 16px inherit;cursor:pointer;margin-top:12px}
+code{background:#ffffff22;padding:2px 6px;border-radius:6px;user-select:all;word-break:break-all}
+@media(max-width:700px){.wrap{grid-template-columns:1fr;grid-template-rows:45% 55%}aside{order:2}}
+</style></head>
+<body>
+<div class="wrap"><aside><h1>Riders live</h1><div id="count">Loading…</div><div id="list"></div></aside><div id="map"></div></div>
+<div class="msg" id="msg"><div><p id="msgText">Loading…</p><button id="signBtn" style="display:none">Sign in with Google</button></div></div>
+<script src="vendor/leaflet.js"></script>
+<script src="firebase-config.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
+<script>
+{
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const ago = t => { if (!t) return 'just now'; const m = Math.round((Date.now() - t) / 60000); return m < 1 ? 'just now' : m < 60 ? m + ' min ago' : Math.round(m / 60) + ' h ago'; };
+function show(text, btn) { $('msg').style.display = 'flex'; $('msgText').innerHTML = text; $('signBtn').style.display = btn ? 'inline-block' : 'none'; }
+if (!window.FIREBASE_CONFIG) { show('Firebase is not set up yet.'); }
+else {
+  firebase.initializeApp(FIREBASE_CONFIG);
+  const auth = firebase.auth(), db = firebase.firestore();
+  const map = L.map('map').setView([7.87, 80.77], 8);
+  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap' }).addTo(map);
+  const markers = {}; let rows = [], unsub = null;
+  $('signBtn').onclick = () => auth.signInWithPopup(new firebase.auth.GoogleAuthProvider()).catch(e => show('Sign-in failed: ' + esc(e.message), true));
+  auth.onAuthStateChanged(u => {
+    if (unsub) { unsub(); unsub = null; }
+    if (!u) { show('Admin sign-in', true); return; }
+    show('Loading riders…');
+    unsub = db.collection('live').onSnapshot(snap => {
+      $('msg').style.display = 'none';
+      const seen = new Set();
+      rows = snap.docs.map(d => ({ id: d.id, ...d.data(), t: d.data().updatedAt?.toMillis?.() }));
+      rows.sort((a, b) => (b.t || 0) - (a.t || 0));
+      for (const r of rows) {
+        seen.add(r.id);
+        const old = r.t && Date.now() - r.t > 5 * 60000;
+        const html = `<b>${esc(r.name)}</b><br>${r.trip ? 'Going to ' + esc(String(r.trip.name).split(',')[0]) + '<br>' : ''}${ago(r.t)} · ±${esc(r.acc)} m`;
+        const style = { radius: 8, color: '#fff', weight: 2, fillColor: old ? '#9aa' : (r.trip ? '#c4161c' : '#0b6e4f'), fillOpacity: 1 };
+        if (!markers[r.id]) markers[r.id] = L.circleMarker([r.lat, r.lon], style).addTo(map).bindPopup(html);
+        else markers[r.id].setLatLng([r.lat, r.lon]).setStyle(style).setPopupContent(html);
+      }
+      for (const id in markers) if (!seen.has(id)) { map.removeLayer(markers[id]); delete markers[id]; }
+      render();
+    }, err => {
+      show(`This Google account is not an admin.<br><br>To make it the admin, put this ID in the Firestore rules:<br><code>${esc(u.uid)}</code><br><br><a style="color:#ffc629" href="#" id="out">Sign out</a>`);
+      $('out').onclick = e => { e.preventDefault(); auth.signOut(); };
+    });
+  });
+  function render() {
+    const active = rows.filter(r => r.t && Date.now() - r.t < 5 * 60000).length;
+    $('count').textContent = `${active} active now · ${rows.length} total`;
+    $('list').innerHTML = rows.map((r, i) => `<button class="u${r.t && Date.now() - r.t > 5 * 60000 ? ' old' : ''}" data-i="${i}">${esc(r.name)}<small>${r.trip ? 'Going to ' + esc(String(r.trip.name).split(',')[0]) + ' · ' : ''}${ago(r.t)}</small></button>`).join('') || '<p style="padding:16px">No riders yet.</p>';
+  }
+  $('list').onclick = e => { const b = e.target.closest('[data-i]'); if (!b) return; const r = rows[+b.dataset.i]; map.setView([r.lat, r.lon], 15); markers[r.id]?.openPopup(); };
+  setInterval(render, 30000);
+}
+}
+</script>
+</body></html>

@@ -92,7 +92,7 @@ input[type=range]{width:100%;accent-color:var(--route);height:32px}
         <button class="btn primary" id="startBtn" disabled>Start alarm</button>
       </div>
       <p class="status" id="status"></p>
-      <p class="tip">Keep this page open while you travel. The screen stays on (dimmed) so GPS keeps working.</p>
+      <p class="tip"><a href="privacy.html" style="color:inherit">Privacy</a> · Keep this page open while you travel. The screen stays on (dimmed) so GPS keeps working.</p>
     </div>
   </div>
 </div>
@@ -122,6 +122,11 @@ input[type=range]{width:100%;accent-color:var(--route);height:32px}
 <div class="toast" id="toast"></div>
 
 <script src="vendor/leaflet.js"></script>
+<script src="firebase-config.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
+<script src="live.js"></script>
 <script>
 {
 const $ = id => document.getElementById(id);
@@ -179,6 +184,7 @@ function showMe(pos) {
   myPos = { lat: pos.coords.latitude, lon: pos.coords.longitude };
   if (!me) me = L.marker([myPos.lat, myPos.lon], { icon: meIcon, interactive: false }).addTo(map);
   else me.setLatLng([myPos.lat, myPos.lon]);
+  if (window.LiveShare) window.LiveShare.fix(pos, tracking ? dest : null);
 }
 function startPreview(center) {
   if (!navigator.geolocation) { toast('This browser has no GPS access'); return; }

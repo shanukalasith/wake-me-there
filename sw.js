@@ -1,6 +1,6 @@
 // Caches the app shell so it opens instantly and works on weak signal.
-const CACHE = 'wmt-v2';
-const SHELL = ['./', './index.html', './manifest.webmanifest', './icon.svg', './vendor/leaflet.js', './vendor/leaflet.css'];
+const CACHE = 'wmt-v3';
+const SHELL = ['./', './index.html', './manifest.webmanifest', './icon.svg', './vendor/leaflet.js', './vendor/leaflet.css', './live.js', './firebase-config.js', './privacy.html'];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)));
   self.skipWaiting();
