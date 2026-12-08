@@ -1,0 +1,12 @@
+<resources>
+    <string name="app_name">Wake Me There</string>
+    <string name="search_hint">Search your stop (e.g. Kandy Railway Station)</string>
+    <string name="tap_map_hint">Search, or long-press the map to choose your stop</string>
+    <string name="start">Start alarm</string>
+    <string name="stop">Stop tracking</string>
+    <string name="save_stop">Save stop</string>
+    <string name="saved_stops">Saved stops</string>
+    <string name="stop_alarm">I\'m awake — stop alarm</string>
+    <string name="channel_tracking">Trip tracking</string>
+    <string name="channel_alarm">Arrival alarm</string>
+</resources>

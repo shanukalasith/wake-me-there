@@ -1,0 +1,7 @@
+<resources>
+    <color name="primary">#0B6E4F</color>
+    <color name="primary_dark">#084C37</color>
+    <color name="accent">#F2A541</color>
+    <color name="alarm_bg">#B3261E</color>
+    <color name="white">#FFFFFF</color>
+</resources>
