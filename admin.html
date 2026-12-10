@@ -15,13 +15,24 @@ aside h1{margin:0;padding:16px;font-size:20px;color:#ffc629}
 .u small{display:block;color:#a9c7ba}
 .u.old{opacity:.5}
 #map{height:100%}
+details{padding:0 16px 8px;border-bottom:1px solid #ffffff1a}
+summary{cursor:pointer;color:#ffc629;font-weight:600;padding:4px 0}
+.sth{color:#a9c7ba;font-size:13px;margin:8px 0 4px}
+.bar{display:grid;grid-template-columns:5.5em 1fr 2.5em;gap:6px;align-items:center;font-size:13px;margin:2px 0}
+.bar i{display:block;height:10px;border-radius:5px;background:#ffc629}
+.bar span:last-child{text-align:right}
+.bar span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pop{grid-template-columns:1fr 2.5em}
 .msg{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:#0b3d2e;color:#fff;z-index:2000;padding:24px;text-align:center}
 .msg button{min-height:48px;padding:0 20px;border:0;border-radius:12px;background:#fff;color:#0b3d2e;font:800 16px inherit;cursor:pointer;margin-top:12px}
 code{background:#ffffff22;padding:2px 6px;border-radius:6px;user-select:all;word-break:break-all}
 @media(max-width:700px){.wrap{grid-template-columns:1fr;grid-template-rows:45% 55%}aside{order:2}}
 </style></head>
 <body>
-<div class="wrap"><aside><h1>Riders live</h1><div id="count">Loading…</div><div id="list"></div></aside><div id="map"></div></div>
+<div class="wrap"><aside><h1>Riders live</h1><div id="count">Loading…</div>
+<details id="stats" open><summary>Last 7 days</summary>
+<div class="st"><div class="sth">Daily users</div><div id="daily"></div><div class="sth">Popular stops</div><div id="popular"></div></div></details>
+<div class="sth" style="padding:8px 16px 4px">Riders</div><div id="list"></div></aside><div id="map"></div></div>
 <div class="msg" id="msg"><div><p id="msgText">Loading…</p><button id="signBtn" style="display:none">Sign in with Google</button></div></div>
 <script src="vendor/leaflet.js"></script>
 <script src="firebase-config.js"></script>
@@ -71,6 +82,29 @@ else {
     $('count').textContent = `${active} active now · ${rows.length} total`;
     $('list').innerHTML = rows.map((r, i) => `<button class="u${r.t && Date.now() - r.t > 5 * 60000 ? ' old' : ''}" data-i="${i}">${esc(r.name)}<small>${r.trip ? 'Going to ' + esc(String(r.trip.name).split(',')[0]) + ' · ' : ''}${ago(r.t)}</small></button>`).join('') || '<p style="padding:16px">No riders yet.</p>';
   }
+  // ---- Stats from the trip log (last 7 days) ----
+  let statsUnsub = null;
+  auth.onAuthStateChanged(u => {
+    if (statsUnsub) { statsUnsub(); statsUnsub = null; }
+    if (!u) return;
+    const since = new Date(Date.now() - 7 * 864e5);
+    statsUnsub = db.collection('tripsLog').where('at', '>=', since).onSnapshot(snap => {
+      const days = {}, stops = {};
+      for (let i = 6; i >= 0; i--) { const d = new Date(Date.now() - i * 864e5); days[d.toDateString()] = new Set(); }
+      snap.docs.forEach(doc => {
+        const x = doc.data(), t = x.at && x.at.toDate ? x.at.toDate() : null;
+        if (t && days[t.toDateString()]) days[t.toDateString()].add(x.uid);
+        const k = x.dest || 'Unknown'; stops[k] = (stops[k] || 0) + 1;
+      });
+      const dmax = Math.max(1, ...Object.values(days).map(s => s.size));
+      $('daily').innerHTML = Object.entries(days).map(([k, s]) => {
+        const d = new Date(k);
+        return `<div class="bar"><span>${d.toLocaleDateString(undefined, { weekday: 'short', day: 'numeric' })}</span><i style="width:${(s.size / dmax * 100).toFixed(0)}%"></i><span>${s.size}</span></div>`;
+      }).join('');
+      const top = Object.entries(stops).sort((a, b) => b[1] - a[1]).slice(0, 8), pmax = Math.max(1, ...top.map(x => x[1]));
+      $('popular').innerHTML = top.map(([n, c]) => `<div class="bar pop"><span>${esc(n)}<i style="width:${(c / pmax * 100).toFixed(0)}%;margin-top:3px"></i></span><span>${c}</span></div>`).join('') || '<div class="sth">No trips yet.</div>';
+    }, () => {});
+  });
   $('list').onclick = e => { const b = e.target.closest('[data-i]'); if (!b) return; const r = rows[+b.dataset.i]; map.setView([r.lat, r.lon], 15); markers[r.id]?.openPopup(); };
   setInterval(render, 30000);
 }

@@ -18,5 +18,18 @@ service cloud.firestore {
         && request.resource.data.lat is number && request.resource.data.lon is number;
       allow delete: if isSelf(uid) || isAdmin();
     }
+    // Shared trip links: anyone with the (random) link can open one trip, nobody can list them.
+    match /trips/{id} {
+      allow get: if true;
+      allow list: if isAdmin();
+      allow create: if request.auth != null && request.resource.data.uid == request.auth.uid;
+      allow update, delete: if request.auth != null && resource.data.uid == request.auth.uid
+        && request.resource.data.uid == resource.data.uid;
+    }
+    // One record per started trip, for the admin's popular-stops and daily-users stats.
+    match /tripsLog/{id} {
+      allow create: if request.auth != null && request.resource.data.uid == request.auth.uid;
+      allow read: if isAdmin();
+    }
   }
 }

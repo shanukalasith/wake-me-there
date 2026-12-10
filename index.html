@@ -4,67 +4,90 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Wake Me There</title>
-<meta name="description" content="Never miss your bus or train stop. Pick your stop, lock in a distance, and a loud alarm wakes you before you get there.">
+<meta name="description" content="Never miss your bus or train stop. Pick your stop, choose a distance, and a loud alarm wakes you before you get there.">
 <meta name="theme-color" content="#0b3d2e">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg">
 <link rel="apple-touch-icon" href="icon.svg">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800&family=Noto+Sans+Sinhala:wght@400;700&family=Noto+Sans+Tamil:wght@400;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="vendor/leaflet.css">
 <style>
 /* VOICE: calm, clear wayfinding for a sleepy rider
    IDEA: a transit destination sign
-   PICTURE: the live map with your stop and its wake-up ring
-   COLOUR/TYPE: deep route green, signal yellow accent, Overpass
+   PICTURE: the live map with your stop, its wake-up ring and the road route
+   COLOUR/TYPE: deep route green, signal yellow accent, Overpass + Noto Sinhala/Tamil
    LAYOUT: full-bleed map, search on top, sign-style control card at bottom */
-:root{--green:#0b3d2e;--route:#0b6e4f;--sign:#ffc629;--ink:#13221c;--card:#fff;--muted:#5b6b64;--alarm:#c4161c}
+:root{--green:#0b3d2e;--route:#0b6e4f;--sign:#ffc629;--ink:#13221c;--card:#fff;--soft:#eef3f0;--line:#cfdcd5;--muted:#5b6b64;--alarm:#c4161c;--fs:16px}
+:root.dark{--ink:#e6efe9;--card:#16231e;--soft:#22332c;--line:#33473e;--muted:#9fb4aa;--route:#2fa37a}
+:root.big{--fs:19px}
 *{box-sizing:border-box;min-width:0}
-html,body{margin:0;height:100%;font:16px/1.45 Overpass,system-ui,sans-serif;color:var(--ink);background:var(--green);overflow:hidden}
+html,body{margin:0;height:100%;font:16px/1.45 Overpass,'Noto Sans Sinhala','Noto Sans Tamil',system-ui,sans-serif;color:var(--ink);background:var(--green);overflow:hidden}
 #map{position:fixed;inset:0}
-button,input{font:inherit}
-.top{position:fixed;left:0;right:0;top:0;padding:max(12px,env(safe-area-inset-top)) 12px 0;z-index:500;display:flex;gap:8px}
+.dark .leaflet-tile-pane{filter:invert(1) hue-rotate(180deg) brightness(.85) contrast(.9)}
+button,input,select{font:inherit;color:inherit}
+.top{position:fixed;left:0;right:0;top:0;padding:max(12px,env(safe-area-inset-top)) 12px 0;z-index:500;display:flex;gap:8px;font-size:var(--fs)}
 .search{flex:1;display:flex;background:var(--card);border-radius:14px;box-shadow:0 4px 16px #0003;overflow:hidden}
-.search input{flex:1;border:0;padding:13px 14px;font-size:16px;outline:none;background:transparent;color:var(--ink)}
-.icon{width:48px;height:48px;border:0;background:var(--card);color:var(--route);font-size:20px;cursor:pointer}
+.search input{flex:1;border:0;padding:13px 14px;font-size:max(16px,1em);outline:none;background:transparent}
+.icon{width:48px;height:48px;border:0;background:var(--card);color:var(--route);font-size:20px;cursor:pointer;flex:none}
 .round{border-radius:14px;box-shadow:0 4px 16px #0003}
-.results{position:fixed;left:12px;right:12px;top:calc(max(12px,env(safe-area-inset-top)) + 56px);z-index:600;background:var(--card);border-radius:14px;box-shadow:0 8px 24px #0004;max-height:50vh;overflow:auto;display:none}
-.results button{display:block;width:100%;text-align:left;border:0;border-bottom:1px solid #e6ebe8;background:none;padding:12px 14px;cursor:pointer;color:var(--ink)}
-.results button b{display:block}
-.results small{color:var(--muted)}
-.panel{position:fixed;left:0;right:0;bottom:0;z-index:500;padding:0 12px max(12px,env(safe-area-inset-bottom))}
+.results{position:fixed;left:12px;right:12px;top:calc(max(12px,env(safe-area-inset-top)) + 56px);z-index:600;background:var(--card);border-radius:14px;box-shadow:0 8px 24px #0004;max-height:50vh;overflow:auto;display:none;font-size:var(--fs)}
+.results button,.list button{display:block;width:100%;text-align:left;border:0;border-bottom:1px solid var(--line);background:none;padding:12px 14px;cursor:pointer}
+.results b,.list b{display:block}
+.results small,.list small{color:var(--muted)}
+.panel{position:fixed;left:0;right:0;bottom:0;z-index:500;padding:0 12px max(12px,env(safe-area-inset-bottom));font-size:var(--fs)}
 .card{background:var(--card);border-radius:20px;box-shadow:0 -4px 24px #0003;overflow:hidden;max-width:560px;margin:0 auto}
-.sign{background:var(--green);color:var(--sign);padding:12px 16px;font-weight:800;font-size:20px;letter-spacing:.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.sign small{display:block;color:#cfe3da;font-weight:400;font-size:13px;letter-spacing:0}
-.body{padding:12px 16px 16px}
+.sign{background:var(--green);color:var(--sign);padding:12px 16px;font-weight:800;font-size:1.25em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sign small{display:block;color:#cfe3da;font-weight:400;font-size:.8em}
+.body{padding:10px 16px 14px}
 .row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 label{font-weight:600}
 input[type=range]{width:100%;accent-color:var(--route);height:32px}
-.btn{border:0;border-radius:12px;padding:12px 16px;min-height:48px;font-weight:800;cursor:pointer}
+.btn{border:0;border-radius:12px;padding:10px 14px;min-height:48px;font-weight:800;cursor:pointer}
 .primary{background:var(--route);color:#fff;flex:1}
-.primary:disabled{background:#9db5ab}
-.ghost{background:#eef3f0;color:var(--route)}
-.stop{background:var(--alarm)}
-.chips{display:flex;gap:6px;overflow-x:auto;padding:4px 0 10px}
-.chip{flex:none;border:1px solid #cfdcd5;background:#fff;border-radius:999px;padding:8px 12px;cursor:pointer;color:var(--ink)}
-.status{margin:8px 0 0;color:var(--muted);font-size:14px}
-.tip{margin:6px 0 0;font-size:13px;color:var(--muted)}
-/* Riding screen: dark, big distance, keeps the screen awake */
-.ride,.ring{position:fixed;inset:0;z-index:1000;display:none;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:24px}
+.primary:disabled{opacity:.45}
+.ghost{background:var(--soft);color:var(--route)}
+.ghost:disabled{opacity:.5}
+.chips{display:flex;gap:6px;overflow-x:auto;padding:2px 0 10px;scrollbar-width:none}
+.chip{flex:none;border:1px solid var(--line);background:var(--card);border-radius:999px;padding:8px 12px;cursor:pointer;font-size:.9em;-webkit-user-select:none;user-select:none}
+.chip.set{border-color:var(--route);color:var(--route);font-weight:600}
+.chip.recent{color:var(--muted)}
+.timeRow{display:flex;align-items:center;gap:8px;margin:2px 0 8px;font-size:.9em;color:var(--muted)}
+.timeRow input{border:1px solid var(--line);border-radius:10px;padding:6px 8px;background:var(--card);font-size:16px}
+.status{margin:6px 0 0;color:var(--muted);font-size:.85em}
+.tip{margin:6px 0 0;font-size:.8em;color:var(--muted)}
+.tip a{color:inherit}
+/* Riding screen */
+.ride,.ring{position:fixed;inset:0;z-index:1000;display:none;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:24px;font-size:var(--fs)}
 .ride{background:#000;color:#7fa898}
-.ride .dist{font-size:clamp(56px,18vw,96px);font-weight:800;line-height:1;color:#cfe3da}
-.ride .to{font-size:20px;margin:8px 0 4px;color:var(--sign);max-width:90vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.ride p{max-width:320px;font-size:14px}
+.ride .dist{font-size:clamp(56px,18vw,104px);font-weight:800;line-height:1;color:#cfe3da}
+.ride .to{font-size:1.25em;margin:8px 0 4px;color:var(--sign);max-width:90vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ride .eta{font-size:1.15em;color:#cfe3da;min-height:1.4em}
+.ride p{max-width:340px;font-size:.9em}
+.ready{display:none;background:var(--sign);color:#000;font-weight:800;border-radius:12px;padding:10px 16px;margin:10px 0}
+.ride .row{justify-content:center;margin-top:20px}
+.ride .btn{background:#1b2a24;color:#cfe3da}
 .ring{background:var(--alarm);color:#fff;animation:pulse 1s infinite alternate}
 .ring h1{font-size:clamp(32px,9vw,48px);line-height:1.05;margin:0 0 12px}
-.ring .btn{background:#fff;color:var(--alarm);width:100%;max-width:360px;min-height:88px;font-size:22px;margin-top:40px}
+.ring .btn{width:100%;max-width:380px}
+.ring .big{background:#fff;color:var(--alarm);min-height:84px;font-size:1.35em;margin-top:32px}
+.ring .sub{background:#ffffff26;color:#fff;margin-top:10px}
 @keyframes pulse{to{background:#7d0b0f}}
 @media (prefers-reduced-motion:reduce){.ring{animation:none}}
-.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:50%;z-index:2000;background:#13221cee;color:#fff;padding:10px 16px;border-radius:12px;display:none;max-width:90vw;text-align:center}
-.dlg{position:fixed;inset:0;z-index:1500;background:#0007;display:none;align-items:flex-end;justify-content:center;padding:12px}
-.dlg .card{width:100%;padding:16px}
-.dlg input{width:100%;padding:12px;border:1px solid #cfdcd5;border-radius:10px;font-size:16px;margin:8px 0 12px}
+.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:50%;z-index:4000;background:#13221cee;color:#fff;padding:10px 16px;border-radius:12px;display:none;max-width:90vw;text-align:center}
+.dlg{position:fixed;inset:0;z-index:1500;background:#0007;display:none;align-items:flex-end;justify-content:center;padding:12px;font-size:var(--fs)}
+.dlg .card{width:100%;padding:16px;max-height:88vh;overflow:auto}
+.dlg h2{margin:0 0 10px;font-size:1.25em}
+.dlg input[type=text],.dlg input[type=tel],.dlg input[type=search],.dlg select{width:100%;padding:11px;border:1px solid var(--line);border-radius:10px;font-size:16px;margin:4px 0 12px;background:var(--card)}
+.seg{display:flex;gap:4px;background:var(--soft);border-radius:12px;padding:4px;margin:4px 0 12px}
+.seg button{flex:1;border:0;background:none;border-radius:9px;min-height:40px;cursor:pointer}
+.seg button.on{background:var(--card);color:var(--route);font-weight:800;box-shadow:0 1px 4px #0002}
+.check{display:flex;align-items:center;gap:10px;margin:6px 0 12px;font-weight:600}
+.check input{width:22px;height:22px;accent-color:var(--route)}
+.list{max-height:55vh;overflow:auto;margin:0 -16px;border-top:1px solid var(--line)}
 .leaflet-control-attribution{font-size:10px}
+.leaflet-container{background:#aad3df}
+.dark .leaflet-container{background:#1b2a30}
 </style>
 </head>
 <body>
@@ -72,27 +95,29 @@ input[type=range]{width:100%;accent-color:var(--route);height:32px}
 
 <div class="top">
   <form class="search" id="searchForm" autocomplete="off">
-    <input id="q" type="search" placeholder="Search your stop, e.g. Kandy station" enterkeyhint="search">
+    <input id="q" type="search" data-tp="search" enterkeyhint="search">
     <button class="icon" aria-label="Search">⌕</button>
   </form>
   <button class="icon round" id="locate" aria-label="My location">◎</button>
+  <button class="icon round" id="setBtn" aria-label="Settings">⚙</button>
 </div>
 <div class="results" id="results"></div>
 
 <div class="panel">
   <div class="card">
-    <div class="sign" id="sign">Choose your stop<small>Search above, or tap the map</small></div>
+    <div class="sign" id="sign"></div>
     <div class="body">
       <div class="chips" id="chips"></div>
-      <label for="radius">Wake me <span id="radiusText">500 m</span> before my stop</label>
+      <label for="radius" id="radiusLabel"></label>
       <input id="radius" type="range" min="200" max="5000" step="100" value="500">
+      <div class="timeRow"><label for="backup" data-t="backupTime" style="font-weight:400"></label><input type="time" id="backup"></div>
       <div class="row">
-        <button class="btn ghost" id="saveBtn" disabled>☆ Save</button>
-        <button class="btn ghost" id="dirBtn" disabled title="Bus and train directions in Google Maps">Bus/Train ↗</button>
-        <button class="btn primary" id="startBtn" disabled>Start alarm</button>
+        <button class="btn ghost" id="saveBtn" disabled data-t="save"></button>
+        <button class="btn ghost" id="dirBtn" disabled data-t="busTrain"></button>
+        <button class="btn primary" id="startBtn" disabled data-t="start"></button>
       </div>
       <p class="status" id="status"></p>
-      <p class="tip"><a href="privacy.html" style="color:inherit">Privacy</a> · Keep this page open while you travel. The screen stays on (dimmed) so GPS keeps working.</p>
+      <p class="tip"><a href="privacy.html" data-t="privacy"></a> · <span data-t="tip"></span></p>
     </div>
   </div>
 </div>
@@ -100,27 +125,68 @@ input[type=range]{width:100%;accent-color:var(--route);height:32px}
 <div class="ride" id="ride">
   <div class="dist" id="rideDist">—</div>
   <div class="to" id="rideTo"></div>
-  <p id="rideInfo">Waiting for GPS…</p>
-  <p>Leave this screen open. Put your phone face-down if you like. It will ring when you're near.</p>
-  <button class="btn ghost" id="cancelBtn" style="margin-top:24px">Cancel trip</button>
+  <div class="eta" id="rideEta"></div>
+  <div class="ready" id="ready"></div>
+  <p id="rideInfo"></p>
+  <p data-t="leaveOpen"></p>
+  <div class="row">
+    <button class="btn" id="shareBtn" data-t="shareTrip"></button>
+    <button class="btn" id="cancelBtn" data-t="cancelTrip"></button>
+  </div>
 </div>
 
 <div class="ring" id="ring">
-  <h1>Wake up!<br>Your stop is near</h1>
-  <div id="ringTo" style="font-size:20px"></div>
+  <h1 id="ringTitle"></h1>
+  <div id="ringTo" style="font-size:1.25em"></div>
   <div id="ringDist" style="opacity:.85"></div>
-  <button class="btn" id="dismissBtn">I'm awake — stop alarm</button>
+  <button class="btn big" id="dismissBtn" data-t="awake"></button>
+  <button class="btn sub" id="snoozeBtn" data-t="snooze"></button>
+  <button class="btn sub" id="tellBtn"></button>
 </div>
 
 <div class="dlg" id="saveDlg">
   <form class="card" id="saveForm">
-    <label for="saveName">Save this stop as</label>
-    <input id="saveName" maxlength="40">
-    <div class="row"><button type="button" class="btn ghost" id="saveCancel">Cancel</button><button class="btn primary">Save</button></div>
+    <label for="saveName" data-t="saveAs"></label>
+    <input id="saveName" type="text" maxlength="40">
+    <div class="row"><button type="button" class="btn ghost" id="saveCancel" data-t="cancel"></button><button class="btn primary" data-t="save"></button></div>
   </form>
+</div>
+
+<div class="dlg" id="stDlg">
+  <div class="card">
+    <h2 data-t="stations"></h2>
+    <input id="stFilter" type="search" data-tp="filterStations">
+    <div class="list" id="stList"></div>
+    <div class="row" style="margin-top:12px"><button class="btn ghost" id="stClose" style="flex:1" data-t="cancel"></button></div>
+  </div>
+</div>
+
+<div class="dlg" id="setDlg">
+  <div class="card">
+    <h2 data-t="settings"></h2>
+    <label data-t="language"></label>
+    <div class="seg" id="segLang"><button data-v="en">English</button><button data-v="si">සිංහල</button><button data-v="ta">தமிழ்</button></div>
+    <label data-t="theme"></label>
+    <div class="seg" id="segTheme"><button data-v="auto" data-t="auto"></button><button data-v="light" data-t="light"></button><button data-v="dark" data-t="dark"></button></div>
+    <label class="check"><input type="checkbox" id="optBig"> <span data-t="bigText"></span></label>
+    <label data-t="sound"></label>
+    <div class="seg" id="segSound"><button data-v="siren" data-t="siren"></button><button data-v="beep" data-t="beep"></button><button data-v="chime" data-t="chime"></button></div>
+    <label for="optVol" data-t="volume"></label>
+    <input type="range" id="optVol" min="10" max="100" step="10">
+    <label class="check"><input type="checkbox" id="optVib"> <span data-t="vibrateOnly"></span></label>
+    <label class="check"><input type="checkbox" id="optEarly"> <span data-t="early"></span></label>
+    <label for="optCName" data-t="contactName"></label>
+    <input type="text" id="optCName" maxlength="30" placeholder="Amma">
+    <label for="optCNum" data-t="contact"></label>
+    <input type="tel" id="optCNum" maxlength="20" placeholder="07X XXX XXXX">
+    <label data-t="via"></label>
+    <div class="seg" id="segVia"><button data-v="wa">WhatsApp</button><button data-v="sms">SMS</button></div>
+    <div class="row"><button class="btn ghost" id="testBtn" data-t="test"></button><button class="btn primary" id="setDone" data-t="done"></button></div>
+  </div>
 </div>
 <div class="toast" id="toast"></div>
 
+<script src="i18n.js"></script>
 <script src="vendor/leaflet.js"></script>
 <script src="firebase-config.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
@@ -144,10 +210,48 @@ function dist(a, b, c, d) {
   return 2 * R * Math.atan2(Math.sqrt(h), Math.sqrt(1 - h));
 }
 let toastT;
-function toast(msg, ms = 3000) { const t = $('toast'); t.textContent = msg; t.style.display = 'block'; clearTimeout(toastT); toastT = setTimeout(() => t.style.display = 'none', ms); }
+function toast(msg, ms = 3000) { const el = $('toast'); el.textContent = msg; el.style.display = 'block'; clearTimeout(toastT); toastT = setTimeout(() => el.style.display = 'none', ms); }
+
+// ---------- Settings ----------
+const S = Object.assign({ theme: 'auto', big: false, sound: 'siren', vol: 80, vib: false, early: true, cname: '', cnum: '', via: 'wa' }, store.get('settings', {}));
+function saveS() { store.set('settings', S); }
+const darkMq = matchMedia('(prefers-color-scheme: dark)');
+function applyLook() {
+  const dark = S.theme === 'dark' || (S.theme === 'auto' && darkMq.matches);
+  document.documentElement.classList.toggle('dark', dark);
+  document.documentElement.classList.toggle('big', !!S.big);
+  document.querySelector('meta[name=theme-color]').content = dark ? '#06211a' : '#0b3d2e';
+}
+darkMq.addEventListener?.('change', applyLook);
+applyLook();
+function seg(id, val, onPick) {
+  const el = $(id);
+  const mark = v => el.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.v === v));
+  mark(val);
+  el.onclick = e => { const b = e.target.closest('button'); if (!b) return; mark(b.dataset.v); onPick(b.dataset.v); };
+}
+function openSettings() {
+  seg('segLang', LANG, v => setLang(v));
+  seg('segTheme', S.theme, v => { S.theme = v; saveS(); applyLook(); });
+  seg('segSound', S.sound, v => { S.sound = v; saveS(); });
+  seg('segVia', S.via, v => { S.via = v; saveS(); });
+  $('optBig').checked = S.big; $('optVol').value = S.vol; $('optVib').checked = S.vib; $('optEarly').checked = S.early;
+  $('optCName').value = S.cname; $('optCNum').value = S.cnum;
+  $('setDlg').style.display = 'flex';
+}
+$('optBig').onchange = e => { S.big = e.target.checked; saveS(); applyLook(); };
+$('optVol').oninput = e => { S.vol = +e.target.value; saveS(); };
+$('optVib').onchange = e => { S.vib = e.target.checked; saveS(); };
+$('optEarly').onchange = e => { S.early = e.target.checked; saveS(); };
+$('optCName').oninput = e => { S.cname = e.target.value.trim(); saveS(); };
+$('optCNum').oninput = e => { S.cnum = e.target.value.trim(); saveS(); };
+$('setBtn').onclick = openSettings;
+$('setDone').onclick = () => $('setDlg').style.display = 'none';
+$('testBtn').onclick = () => { unlockAudio(); startSound(); buzz(); setTimeout(() => { stopSound(); navigator.vibrate && navigator.vibrate(0); }, 2500); };
+for (const d of ['setDlg', 'stDlg', 'saveDlg']) $(d).addEventListener('click', e => { if (e.target.id === d) $(d).style.display = 'none'; });
 
 // ---------- Map ----------
-const map = L.map('map', { zoomControl: false, attributionControl: true }).setView([6.9271, 79.8612], 12);
+const map = L.map('map', { zoomControl: false }).setView([6.9271, 79.8612], 12);
 L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap' }).addTo(map);
 const pinIcon = L.divIcon({ className: '', iconSize: [30, 40], iconAnchor: [15, 40],
   html: '<svg width="30" height="40" viewBox="0 0 30 40"><path d="M15 1C7 1 1 7 1 15c0 10 14 24 14 24s14-14 14-24C29 7 23 1 15 1z" fill="#c4161c" stroke="#fff" stroke-width="2"/><circle cx="15" cy="15" r="5" fill="#fff"/></svg>' });
@@ -156,6 +260,11 @@ const meIcon = L.divIcon({ className: '', iconSize: [18, 18], iconAnchor: [9, 9]
 let dest = null, marker = null, circle = null, me = null, myPos = null;
 
 function radius() { return +$('radius').value; }
+function renderSign() {
+  if (!dest) { $('sign').innerHTML = esc(t('chooseStop')) + '<small>' + esc(t('searchOrTap')) + '</small>'; return; }
+  const sub = routeInfo ? t('byRoad', routeInfo) : myPos ? t('fromYou', { d: fmt(dist(myPos.lat, myPos.lon, dest.lat, dest.lon)) }) : t('yourStop');
+  $('sign').innerHTML = esc(dest.name === '\u0000pin' ? t('droppedPin') : short(dest.name)) + '<small>' + esc(sub) + '</small>';
+}
 function setDest(stop, recenter = true) {
   dest = stop;
   const ll = [stop.lat, stop.lon];
@@ -163,14 +272,15 @@ function setDest(stop, recenter = true) {
   if (!circle) circle = L.circle(ll, { radius: radius(), color: '#0b6e4f', weight: 2, fillOpacity: .15 }).addTo(map);
   else circle.setLatLng(ll).setRadius(radius());
   if (recenter) map.setView(ll, 15);
-  $('sign').innerHTML = esc(short(stop.name)) + '<small>' + (myPos ? fmt(dist(myPos.lat, myPos.lon, stop.lat, stop.lon)) + ' from you' : 'Your stop') + '</small>';
   $('startBtn').disabled = false; $('saveBtn').disabled = false; $('dirBtn').disabled = false;
-  if (routeFor !== stop.lat + ',' + stop.lon) { clearRoute(); routeTry = 0; drawRoute(); } else if (routeInfo) $('sign').querySelector('small').textContent = routeInfo;
+  if (routeFor !== stop.lat + ',' + stop.lon) { clearRoute(); routeTry = 0; drawRoute(); }
+  renderSign();
 }
-// ---------- Road route on our map (OpenStreetMap routing) ----------
-let routeLine = null, routeFor = null, routeInfo = '', routeTry = 0;
+
+// ---------- Road route (OpenStreetMap routing) ----------
+let routeLine = null, routeFor = null, routeInfo = null, routeTry = 0;
 async function drawRoute() {
-  if (!dest || !myPos || Date.now() - routeTry < 20000 && !routeFor) return;
+  if (!dest || !myPos || (Date.now() - routeTry < 20000 && !routeFor)) return;
   routeTry = Date.now();
   const key = dest.lat + ',' + dest.lon;
   if (routeFor === key) return;
@@ -183,26 +293,26 @@ async function drawRoute() {
     const pts = r.geometry.coordinates.map(c => [c[1], c[0]]);
     if (routeLine) routeLine.setLatLngs(pts);
     else routeLine = L.polyline(pts, { color: '#0b6e4f', weight: 6, opacity: .75 }).addTo(map);
-    routeInfo = `${fmt(r.distance)} by road · about ${Math.max(1, Math.round(r.duration / 60 * 1.3))} min by bus`;
-    $('sign').querySelector('small').textContent = routeInfo;
-    if (!tracking) map.fitBounds(routeLine.getBounds(), { paddingTopLeft: [20, 80], paddingBottomRight: [20, 260] });
+    routeInfo = { d: fmt(r.distance), m: Math.max(1, Math.round(r.duration / 60 * 1.3)) };
+    renderSign();
+    if (!tracking) map.fitBounds(routeLine.getBounds(), { paddingTopLeft: [20, 80], paddingBottomRight: [20, 300] });
   } catch { routeFor = null; }
 }
-function clearRoute() { if (routeLine) { map.removeLayer(routeLine); routeLine = null; } routeFor = null; routeInfo = ''; }
+function clearRoute() { if (routeLine) { map.removeLayer(routeLine); routeLine = null; } routeFor = null; routeInfo = null; }
 
 map.on('click', async e => {
   if (tracking) return;
-  const p = { name: 'Dropped pin', lat: e.latlng.lat, lon: e.latlng.lng };
+  $('results').style.display = 'none';
+  const p = { name: '\u0000pin', lat: e.latlng.lat, lon: e.latlng.lng };
   setDest(p, false);
   try {
-    const r = await fetch(`${NOM}/reverse?format=jsonv2&zoom=17&lat=${p.lat}&lon=${p.lon}`);
-    const j = await r.json();
+    const j = await (await fetch(`${NOM}/reverse?format=jsonv2&zoom=17&accept-language=${LANG}&lat=${p.lat}&lon=${p.lon}`)).json();
     const name = j.name || j.display_name;
     if (name && dest === p) setDest({ ...p, name }, false);
   } catch {}
 });
 
-// ---------- My location (preview) ----------
+// ---------- My location ----------
 let previewWatch = null;
 function showMe(pos) {
   myPos = { lat: pos.coords.latitude, lon: pos.coords.longitude };
@@ -212,155 +322,306 @@ function showMe(pos) {
   if (dest && !routeFor) drawRoute();
 }
 function startPreview(center) {
-  if (!navigator.geolocation) { toast('This browser has no GPS access'); return; }
+  if (!navigator.geolocation) { toast(t('noGps')); return; }
   if (previewWatch == null) previewWatch = navigator.geolocation.watchPosition(p => {
     const first = !myPos; showMe(p);
     if (first && center && !dest) map.setView([myPos.lat, myPos.lon], 15);
-  }, err => { if (err.code === 1) toast('Please allow location access for this site'); }, { enableHighAccuracy: true, maximumAge: 10000 });
+    if (first && dest) renderSign();
+  }, err => { if (err.code === 1) toast(t('locDenied')); }, { enableHighAccuracy: true, maximumAge: 10000 });
 }
-$('locate').onclick = () => { if (myPos) map.setView([myPos.lat, myPos.lon], 16); else { toast('Finding you…'); startPreview(true); } };
+$('locate').onclick = () => { if (myPos) map.setView([myPos.lat, myPos.lon], 16); else { toast(t('findingYou')); startPreview(true); } };
 
 // ---------- Search ----------
 $('searchForm').onsubmit = async e => {
   e.preventDefault();
   const q = $('q').value.trim(); if (!q || tracking) return;
   $('q').blur();
-  const c = myPos || map.getCenter(), lat = c.lat, lon = c.lon ?? c.lng, d = 1;
-  const url = `${NOM}/search?format=jsonv2&limit=8&q=${encodeURIComponent(q)}&viewbox=${lon - d},${lat + d},${lon + d},${lat - d}`;
-  const box = $('results'); box.style.display = 'block'; box.innerHTML = '<button disabled>Searching…</button>';
+  const c = myPos || { lat: map.getCenter().lat, lon: map.getCenter().lng }, d = 1;
+  const url = `${NOM}/search?format=jsonv2&limit=8&accept-language=${LANG}&q=${encodeURIComponent(q)}&viewbox=${c.lon - d},${c.lat + d},${c.lon + d},${c.lat - d}`;
+  const box = $('results'); box.style.display = 'block'; box.innerHTML = `<button disabled>${esc(t('searching'))}</button>`;
   try {
     const list = await (await fetch(url)).json();
-    if (!list.length) { box.innerHTML = '<button disabled>No places found. Try another name, or tap the map.</button>'; return; }
+    if (!list.length) { box.innerHTML = `<button disabled>${esc(t('noPlaces'))}</button>`; return; }
     box.innerHTML = list.map((r, i) => `<button data-i="${i}"><b>${esc(short(r.display_name))}</b><small>${esc(r.display_name.split(',').slice(1, 4).join(','))}</small></button>`).join('');
     box.onclick = ev => {
       const b = ev.target.closest('button[data-i]'); if (!b) return;
       const r = list[+b.dataset.i]; box.style.display = 'none';
       setDest({ name: r.display_name, lat: +r.lat, lon: +r.lon });
     };
-  } catch { box.innerHTML = '<button disabled>Search failed. Check your internet.</button>'; }
+  } catch { box.innerHTML = `<button disabled>${esc(t('searchFailed'))}</button>`; }
 };
 map.on('movestart', () => $('results').style.display = 'none');
 
+// ---------- Train stations (OpenStreetMap, cached for 30 days) ----------
+let stations = null;
+async function loadStations() {
+  const c = store.get('stations', null);
+  if (c && Date.now() - c.t < 30 * 864e5 && c.list.length) return c.list;
+  const q = '[out:json][timeout:25];area["ISO3166-1"="LK"][admin_level=2]->.a;node["railway"~"^(station|halt)$"](area.a);out;';
+  const r = await fetch('https://overpass-api.de/api/interpreter', { method: 'POST', body: 'data=' + encodeURIComponent(q), headers: { 'Content-Type': 'application/x-www-form-urlencoded' } });
+  const j = await r.json();
+  const seen = new Set();
+  const list = j.elements.filter(e => e.tags && e.tags.name).map(e => ({ en: e.tags['name:en'] || e.tags.name, si: e.tags['name:si'] || '', ta: e.tags['name:ta'] || '', lat: e.lat, lon: e.lon }))
+    .filter(s => { const k = s.en.toLowerCase(); if (seen.has(k)) return false; seen.add(k); return true; })
+    .sort((a, b) => a.en.localeCompare(b.en));
+  store.set('stations', { t: Date.now(), list });
+  return list;
+}
+function stName(s) { return (LANG !== 'en' && s[LANG]) || s.en; }
+function renderStations() {
+  const f = $('stFilter').value.trim().toLowerCase();
+  const rows = (stations || []).map((s, i) => [s, i]).filter(([s]) => !f || (s.en + ' ' + s.si + ' ' + s.ta).toLowerCase().includes(f));
+  $('stList').innerHTML = rows.slice(0, 200).map(([s, i]) => {
+    const d = myPos ? ' · ' + fmt(dist(myPos.lat, myPos.lon, s.lat, s.lon)) : '';
+    return `<button data-i="${i}"><b>${esc(stName(s))}</b><small>${esc(s.en !== stName(s) ? s.en : '')}${esc(d)}</small></button>`;
+  }).join('') || `<button disabled>${esc(t('noPlaces'))}</button>`;
+}
+async function openStations() {
+  if (tracking) return;
+  $('stDlg').style.display = 'flex'; $('stFilter').value = '';
+  if (!stations) {
+    $('stList').innerHTML = `<button disabled>${esc(t('loadingStations'))}</button>`;
+    try { stations = await loadStations(); } catch { $('stList').innerHTML = `<button disabled>${esc(t('noStations'))}</button>`; return; }
+  }
+  renderStations();
+}
+$('stFilter').oninput = renderStations;
+$('stClose').onclick = () => $('stDlg').style.display = 'none';
+$('stList').onclick = e => {
+  const b = e.target.closest('[data-i]'); if (!b) return;
+  const s = stations[+b.dataset.i]; $('stDlg').style.display = 'none';
+  setDest({ name: stName(s) + ' railway station', lat: s.lat, lon: s.lon });
+};
+
 // ---------- Radius ----------
 $('radius').value = store.get('radius', 500);
-function radiusChanged() { $('radiusText').textContent = fmt(radius()); if (circle) circle.setRadius(radius()); store.set('radius', radius()); }
-$('radius').oninput = radiusChanged; radiusChanged();
+function radiusChanged() { $('radiusLabel').textContent = t('wakeMe', { d: fmt(radius()) }); if (circle) circle.setRadius(radius()); store.set('radius', radius()); }
+$('radius').oninput = radiusChanged;
 
-// ---------- Saved stops ----------
+// ---------- Chips: Home, Work, saved, recent, stations ----------
 function renderChips() {
-  const s = store.get('stops', []);
-  $('chips').style.display = s.length ? 'flex' : 'none';
-  $('chips').innerHTML = s.map((x, i) => `<button class="chip" data-i="${i}">★ ${esc(x.name)}</button>`).join('');
+  const home = store.get('home', null), work = store.get('work', null);
+  const saved = store.get('stops', []), recent = store.get('recent', []);
+  let h = `<button class="chip" data-k="st">${esc(t('stations'))}</button>`;
+  h += `<button class="chip${home ? ' set' : ''}" data-k="home">${esc(t('home'))}</button>`;
+  h += `<button class="chip${work ? ' set' : ''}" data-k="work">${esc(t('work'))}</button>`;
+  h += saved.map((x, i) => `<button class="chip" data-k="s" data-i="${i}">★ ${esc(x.name)}</button>`).join('');
+  h += recent.map((x, i) => `<button class="chip recent" data-k="r" data-i="${i}">↺ ${esc(short(x.name))}</button>`).join('');
+  $('chips').innerHTML = h;
 }
-$('chips').onclick = e => { const b = e.target.closest('[data-i]'); if (b && !tracking) setDest(store.get('stops', [])[+b.dataset.i]); };
-$('chips').oncontextmenu = e => {
-  const b = e.target.closest('[data-i]'); if (!b) return; e.preventDefault();
-  const s = store.get('stops', []); const [gone] = s.splice(+b.dataset.i, 1); store.set('stops', s); renderChips();
-  toast('Removed ' + gone.name);
+$('chips').onclick = e => {
+  const b = e.target.closest('[data-k]'); if (!b || tracking) return;
+  const k = b.dataset.k;
+  if (k === 'st') return openStations();
+  if (k === 'home' || k === 'work') {
+    const v = store.get(k, null);
+    if (v) return setDest(v);
+    if (!dest) return toast(t('setFirst', { n: t(k) }));
+    store.set(k, { ...dest, name: dest.name === '\u0000pin' ? t(k) : dest.name }); renderChips(); toast(t('savedAs', { n: t(k) }) + ' ' + t('homeHint'), 4500);
+    return;
+  }
+  const list = store.get(k === 's' ? 'stops' : 'recent', []);
+  const x = list[+b.dataset.i]; if (x) setDest(x);
 };
-$('saveBtn').onclick = () => { $('saveName').value = short(dest.name); $('saveDlg').style.display = 'flex'; $('saveName').focus(); };
+$('chips').oncontextmenu = e => {
+  const b = e.target.closest('[data-k]'); if (!b) return; e.preventDefault();
+  const k = b.dataset.k;
+  if (k === 'home' || k === 'work') {
+    if (dest) { store.set(k, { ...dest, name: dest.name === '\u0000pin' ? t(k) : dest.name }); toast(t('savedAs', { n: t(k) })); }
+    else { store.set(k, null); toast(t('cleared', { n: t(k) })); }
+  } else if (k === 's' || k === 'r') {
+    const key = k === 's' ? 'stops' : 'recent';
+    const s = store.get(key, []); const [gone] = s.splice(+b.dataset.i, 1); store.set(key, s); toast(t('removed', { n: short(gone.name) }));
+  }
+  renderChips();
+};
+function addRecent(d) {
+  const r = store.get('recent', []).filter(x => dist(x.lat, x.lon, d.lat, d.lon) > 50);
+  r.unshift({ name: d.name === '\u0000pin' ? t('droppedPin') : d.name, lat: d.lat, lon: d.lon });
+  store.set('recent', r.slice(0, 5));
+}
+$('saveBtn').onclick = () => { $('saveName').value = dest.name === '\u0000pin' ? '' : short(dest.name); $('saveDlg').style.display = 'flex'; $('saveName').focus(); };
 $('saveCancel').onclick = () => $('saveDlg').style.display = 'none';
 $('saveForm').onsubmit = e => {
   e.preventDefault();
-  const name = $('saveName').value.trim() || short(dest.name);
+  const name = $('saveName').value.trim() || (dest.name === '\u0000pin' ? t('droppedPin') : short(dest.name));
   const s = store.get('stops', []).filter(x => x.name !== name); s.push({ name, lat: dest.lat, lon: dest.lon });
-  store.set('stops', s); renderChips(); $('saveDlg').style.display = 'none'; toast('Saved. Long-press a saved stop to delete it.');
+  store.set('stops', s); renderChips(); $('saveDlg').style.display = 'none'; toast(t('savedHint'));
 };
-renderChips();
+$('dirBtn').onclick = () => {
+  if (!dest) return;
+  window.open(`https://www.google.com/maps/dir/?api=1&destination=${dest.lat},${dest.lon}&travelmode=transit`, '_blank', 'noopener');
+};
 
-// ---------- Alarm sound ----------
-let ctx = null, siren = null;
+// ---------- Sound and vibration ----------
+let ctx = null, snd = null;
 function unlockAudio() {
-  ctx = ctx || new (window.AudioContext || window.webkitAudioContext)();
-  if (ctx.state === 'suspended') ctx.resume();
-  const o = ctx.createOscillator(), g = ctx.createGain(); g.gain.value = 0.0001; o.connect(g).connect(ctx.destination); o.start(); o.stop(ctx.currentTime + 0.05);
+  try {
+    ctx = ctx || new (window.AudioContext || window.webkitAudioContext)();
+    if (ctx.state === 'suspended') ctx.resume();
+    const o = ctx.createOscillator(), g = ctx.createGain(); g.gain.value = 0.0001; o.connect(g).connect(ctx.destination); o.start(); o.stop(ctx.currentTime + 0.05);
+  } catch {}
 }
-function startSiren() {
-  if (!ctx) return;
-  ctx.resume();
-  const g = ctx.createGain(); g.gain.value = 0.9; g.connect(ctx.destination);
-  const o = ctx.createOscillator(); o.type = 'square'; o.connect(g); o.start();
-  let hi = false;
-  const tick = setInterval(() => { hi = !hi; o.frequency.setValueAtTime(hi ? 1250 : 880, ctx.currentTime); }, 350);
-  siren = { o, g, tick };
+function tone(out, freq, type, start, len) {
+  const o = ctx.createOscillator(), g = ctx.createGain();
+  o.type = type; o.frequency.value = freq; g.gain.setValueAtTime(0, start);
+  g.gain.linearRampToValueAtTime(1, start + 0.01); g.gain.setValueAtTime(1, start + len - 0.03); g.gain.linearRampToValueAtTime(0, start + len);
+  o.connect(g).connect(out); o.start(start); o.stop(start + len + 0.02);
 }
-function stopSiren() { if (!siren) return; clearInterval(siren.tick); try { siren.o.stop(); } catch {} siren.g.disconnect(); siren = null; }
+const PATTERNS = {
+  siren: { every: 0.7, play: (o, s) => { tone(o, 880, 'square', s, 0.35); tone(o, 1250, 'square', s + 0.35, 0.35); } },
+  beep: { every: 1.0, play: (o, s) => { for (let i = 0; i < 3; i++) tone(o, 1000, 'sine', s + i * 0.2, 0.12); } },
+  chime: { every: 1.4, play: (o, s) => { [1047, 1319, 1568, 2093].forEach((f, i) => tone(o, f, 'triangle', s + i * 0.22, 0.3)); } }
+};
+function startSound(kind, vol) {
+  if (!ctx || (S.vib && !kind)) return;
+  stopSound(); ctx.resume();
+  const out = ctx.createGain(); out.gain.value = (vol ?? S.vol) / 100; out.connect(ctx.destination);
+  const p = PATTERNS[kind || S.sound] || PATTERNS.siren;
+  let next = ctx.currentTime + 0.05;
+  const sched = () => { while (next < ctx.currentTime + 1.5) { p.play(out, next); next += p.every; } };
+  sched();
+  snd = { out, timer: setInterval(sched, 400) };
+}
+function stopSound() { if (!snd) return; clearInterval(snd.timer); try { snd.out.disconnect(); } catch {} snd = null; }
+function buzz() { navigator.vibrate && navigator.vibrate([800, 400, 800, 400, 800]); }
 
 // ---------- Screen wake lock ----------
 let wakeLock = null;
 async function keepAwake() { try { if ('wakeLock' in navigator) wakeLock = await navigator.wakeLock.request('screen'); } catch {} }
-document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'visible' && tracking) keepAwake();
-  if (document.visibilityState === 'hidden' && tracking) hiddenAt = Date.now();
-});
-let hiddenAt = 0;
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && tracking) keepAwake(); });
+
+function notify(title, body) {
+  if (!('Notification' in window) || Notification.permission !== 'granted' || !navigator.serviceWorker) return;
+  navigator.serviceWorker.ready.then(r => r.showNotification(title, { body, requireInteraction: true, vibrate: [800, 400, 800], tag: 'arrive', icon: 'icon.svg' })).catch(() => {});
+}
 
 // ---------- Trip ----------
-let tracking = false, watchId = null, ringing = false, vibT = null;
+let tracking = false, watchId = null, ringing = false, vibT = null, ringT = null, timeT = null;
+let warned = false, snooze = null, lastD = null, lastFix = null, speed = null, backupAt = null, shareId = null;
+function destLabel() { return dest.name === '\u0000pin' ? t('droppedPin') : short(dest.name); }
+function backupTarget(v) {
+  if (!v) return null;
+  const [h, m] = v.split(':').map(Number), d = new Date(); d.setHours(h, m, 0, 0);
+  if (d.getTime() < Date.now() - 60000) d.setDate(d.getDate() + 1);
+  return d.getTime();
+}
 async function startTrip() {
   if (!dest) return;
-  if (!navigator.geolocation) { toast('This browser has no GPS access'); return; }
+  if (!navigator.geolocation) { toast(t('noGps')); return; }
   unlockAudio();
   if ('Notification' in window && Notification.permission === 'default') { try { await Notification.requestPermission(); } catch {} }
-  tracking = true; ringing = false;
-  store.set('trip', { dest, r: radius() });
-  $('rideTo').textContent = 'to ' + short(dest.name);
-  $('rideDist').textContent = '—'; $('rideInfo').textContent = 'Waiting for GPS…';
+  tracking = true; ringing = false; warned = false; snooze = null; lastD = null; lastFix = null; speed = null; shareId = null;
+  backupAt = backupTarget($('backup').value);
+  store.set('trip', { dest, r: radius(), b: $('backup').value });
+  addRecent(dest); renderChips();
+  $('rideTo').textContent = t('to', { s: destLabel() });
+  $('rideDist').textContent = '—'; $('rideEta').textContent = ''; $('ready').style.display = 'none';
+  $('rideInfo').textContent = t('waitingGps') + (backupAt ? ' · ' + t('timeAlarmSet', { t: $('backup').value }) : '');
+  $('shareBtn').textContent = t('shareTrip');
   $('ride').style.display = 'flex';
   await keepAwake();
   if (previewWatch != null) { navigator.geolocation.clearWatch(previewWatch); previewWatch = null; }
   watchId = navigator.geolocation.watchPosition(onFix, err => {
-    $('rideInfo').textContent = err.code === 1 ? 'Location permission denied. Allow it in your browser settings.' : 'GPS signal weak… still trying';
+    $('rideInfo').textContent = err.code === 1 ? t('locDenied') : t('gpsWeak');
   }, { enableHighAccuracy: true, maximumAge: 3000, timeout: 30000 });
+  timeT = setInterval(() => { if (tracking && !ringing && backupAt && Date.now() >= backupAt) { backupAt = null; ring(lastD, 'time'); } }, 5000);
+  if (navigator.getBattery) navigator.getBattery().then(b => { if (b.level < 0.2 && !b.charging) toast(t('lowBattery', { p: Math.round(b.level * 100) }), 6000); }).catch(() => {});
+  if (window.LiveShare && window.LiveShare.tripStart) window.LiveShare.tripStart(dest);
 }
 function onFix(pos) {
-  if (!tracking || ringing) return;
+  if (!tracking) return;
   showMe(pos);
+  const now = Date.now();
+  // Speed: GPS-reported, else from the last two fixes; smoothed.
+  let v = pos.coords.speed;
+  if ((v == null || isNaN(v)) && lastFix && now - lastFix.t > 1000) v = dist(lastFix.lat, lastFix.lon, myPos.lat, myPos.lon) / ((now - lastFix.t) / 1000);
+  if (v != null && !isNaN(v) && v < 70) speed = speed == null ? v : speed * 0.7 + v * 0.3;
+  lastFix = { ...myPos, t: now };
   const d = dist(myPos.lat, myPos.lon, dest.lat, dest.lon);
+  lastD = d;
+  if (ringing) return;
   $('rideDist').textContent = fmt(d);
-  $('rideInfo').textContent = `Alarm at ${fmt(radius())} · GPS ±${Math.round(pos.coords.accuracy)} m`;
+  $('rideEta').textContent = speed && speed > 1.5 ? t('eta', { m: Math.max(1, Math.round((d - radius()) * 1.15 / speed / 60)) }) : '';
+  $('rideInfo').textContent = t('alarmAt', { d: fmt(radius()) }) + ` · GPS ±${Math.round(pos.coords.accuracy)} m` + (backupAt ? ' · ' + t('timeAlarmSet', { t: $('backup').value }) : '');
   document.title = fmt(d) + ' · Wake Me There';
-  if (d <= radius()) ring(d);
+  const preD = Math.max(2000, radius() + 1000);
+  if (S.early && !warned && d <= preD && d > radius()) {
+    warned = true;
+    $('ready').textContent = t('getReady', { d: fmt(d) }); $('ready').style.display = 'block';
+    navigator.vibrate && navigator.vibrate([300, 150, 300]);
+    if (!S.vib) { startSound('beep', Math.min(S.vol, 50)); setTimeout(() => { if (!ringing) stopSound(); }, 1800); }
+    if (document.visibilityState === 'hidden') notify(t('getReady', { d: fmt(d) }), destLabel());
+  }
+  if (d <= preD) warned = true;
+  if (snooze) {
+    if (d <= snooze.d - 300 || now - snooze.t > 180000) { snooze = null; ring(d, 'near'); }
+    return;
+  }
+  if (d <= radius()) ring(d, 'near');
 }
-function ring(d) {
+function ring(d, why) {
   ringing = true;
   $('ride').style.display = 'none';
-  $('ringTo').textContent = short(dest.name); $('ringDist').textContent = fmt(d) + ' away';
+  $('ringTitle').innerHTML = esc(t('wakeUp')) + '<br>' + esc(why === 'time' ? t('timeUp') : t('stopNear'));
+  $('ringTo').textContent = destLabel();
+  $('ringDist').textContent = d != null ? fmt(d) : '';
+  $('snoozeBtn').style.display = why === 'near' ? 'block' : 'none';
+  $('tellBtn').style.display = S.cnum ? 'block' : 'none';
+  $('tellBtn').textContent = t('tellArrived', { n: S.cname || S.cnum });
   $('ring').style.display = 'flex';
-  startSiren();
-  const buzz = () => navigator.vibrate && navigator.vibrate([800, 400, 800, 400, 800]);
-  buzz(); vibT = setInterval(buzz, 3200);
-  if ('Notification' in window && Notification.permission === 'granted' && navigator.serviceWorker?.ready) {
-    navigator.serviceWorker.ready.then(r => r.showNotification('Wake up! Your stop is near', {
-      body: fmt(d) + ' to ' + short(dest.name), requireInteraction: true, vibrate: [800, 400, 800], tag: 'arrive', icon: 'icon.svg'
-    })).catch(() => {});
-  }
-  setTimeout(() => { if (ringing) endTrip(); }, 5 * 60 * 1000);
+  startSound();
+  buzz(); clearInterval(vibT); vibT = setInterval(buzz, 3200);
+  notify(t('wakeUp') + ' ' + t('stopNear'), (d != null ? fmt(d) + ' · ' : '') + destLabel());
+  clearTimeout(ringT); ringT = setTimeout(() => { if (ringing) endTrip('timeout'); }, 5 * 60 * 1000);
 }
-function endTrip() {
-  tracking = false; ringing = false;
+function silence() {
+  stopSound(); clearInterval(vibT); clearTimeout(ringT); navigator.vibrate && navigator.vibrate(0);
+  navigator.serviceWorker?.ready.then(r => r.getNotifications({ tag: 'arrive' })).then(ns => ns && ns.forEach(n => n.close())).catch(() => {});
+}
+function endTrip(how) {
+  const arrived = ringing;
+  tracking = false; ringing = false; snooze = null;
   if (watchId != null) navigator.geolocation.clearWatch(watchId); watchId = null;
-  stopSiren(); clearInterval(vibT); navigator.vibrate && navigator.vibrate(0);
+  clearInterval(timeT); silence();
   try { wakeLock && wakeLock.release(); } catch {} wakeLock = null;
-  store.set('trip', null);
+  store.set('trip', null); $('backup').value = '';
   $('ride').style.display = 'none'; $('ring').style.display = 'none';
   document.title = 'Wake Me There';
-  navigator.serviceWorker?.ready.then(r => r.getNotifications({ tag: 'arrive' })).then(ns => ns && ns.forEach(n => n.close())).catch(() => {});
+  if (window.LiveShare && window.LiveShare.tripEnd) window.LiveShare.tripEnd(arrived ? 'arrived' : 'cancelled');
   startPreview(false);
 }
 $('startBtn').onclick = startTrip;
-// Bus/train directions: hand off to Google Maps (free, opens the app if installed).
-$('dirBtn').onclick = () => {
-  if (!dest) return;
-  const u = `https://www.google.com/maps/dir/?api=1&destination=${dest.lat},${dest.lon}&travelmode=transit`;
-  window.open(u, '_blank', 'noopener');
+$('cancelBtn').onclick = () => endTrip();
+$('dismissBtn').onclick = () => endTrip();
+$('snoozeBtn').onclick = () => {
+  silence(); ringing = false; snooze = { d: lastD ?? radius(), t: Date.now() };
+  $('ring').style.display = 'none'; $('ride').style.display = 'flex'; toast(t('snoozed'));
 };
-$('cancelBtn').onclick = endTrip;
-$('dismissBtn').onclick = endTrip;
+$('tellBtn').onclick = () => {
+  const place = destLabel(); endTrip();
+  const msg = t('arrivedMsg', { s: place });
+  let num = S.cnum.replace(/[^\d+]/g, '');
+  if (S.via === 'sms') { location.href = `sms:${num}?body=${encodeURIComponent(msg)}`; return; }
+  num = num.replace(/^\+/, '').replace(/^0/, '94');
+  window.open(`https://wa.me/${num}?text=${encodeURIComponent(msg)}`, '_blank', 'noopener');
+};
+$('shareBtn').onclick = async () => {
+  const id = window.LiveShare && window.LiveShare.shareLink && await window.LiveShare.shareLink();
+  if (!id) { toast(t('shareNeedsSignin'), 4000); return; }
+  const url = new URL('track.html#' + id, location.href).href;
+  if (navigator.share) { try { await navigator.share({ title: 'Wake Me There', text: t('to', { s: destLabel() }), url }); return; } catch {} }
+  try { await navigator.clipboard.writeText(url); toast(t('linkCopied')); } catch { toast(url, 8000); }
+};
+
+// ---------- Language ----------
+function relabel() { applyI18n(); radiusChanged(); renderSign(); renderChips(); if (stations && $('stDlg').style.display === 'flex') renderStations(); }
+document.addEventListener('langchange', relabel);
 
 // ---------- Boot ----------
+relabel();
 const last = store.get('trip', null);
-if (last && last.dest) { $('radius').value = last.r; radiusChanged(); setDest(last.dest); $('status').textContent = 'Your last trip was interrupted. Tap Start alarm to resume.'; }
+if (last && last.dest) { $('radius').value = last.r; radiusChanged(); if (last.b) $('backup').value = last.b; setDest(last.dest); $('status').textContent = t('resume'); }
 startPreview(true);
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 }

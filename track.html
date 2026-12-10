@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Live trip · Wake Me There</title>
+<meta name="robots" content="noindex">
+<link rel="stylesheet" href="vendor/leaflet.css">
+<style>
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;font:16px/1.4 Overpass,system-ui,sans-serif;color:#13221c}
+#map{position:fixed;inset:0}
+.card{position:fixed;left:12px;right:12px;bottom:max(12px,env(safe-area-inset-bottom));z-index:500;background:#fff;border-radius:18px;box-shadow:0 -4px 24px #0003;overflow:hidden;max-width:520px;margin:0 auto}
+.sign{background:#0b3d2e;color:#ffc629;padding:12px 16px;font-weight:800;font-size:20px}
+.sign small{display:block;color:#cfe3da;font-weight:400;font-size:13px}
+.body{padding:12px 16px}
+.big{font-size:32px;font-weight:800}
+.done{color:#0b6e4f}
+</style></head>
+<body>
+<div id="map"></div>
+<div class="card"><div class="sign" id="sign">Loading trip…<small></small></div><div class="body"><div class="big" id="dist">—</div><div id="info"></div></div></div>
+<script src="vendor/leaflet.js"></script>
+<script src="firebase-config.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
+<script>
+{
+const $ = id => document.getElementById(id);
+const fmt = m => m >= 1000 ? (m / 1000).toFixed(1) + ' km' : Math.round(m) + ' m';
+function dist(a, b, c, d) { const R = 6371000, r = x => x * Math.PI / 180; const h = Math.sin(r(c - a) / 2) ** 2 + Math.cos(r(a)) * Math.cos(r(c)) * Math.sin(r(d - b) / 2) ** 2; return 2 * R * Math.atan2(Math.sqrt(h), Math.sqrt(1 - h)); }
+const ago = t => { if (!t) return ''; const m = Math.round((Date.now() - t) / 60000); return m < 1 ? 'updated just now' : `updated ${m} min ago`; };
+const map = L.map('map', { zoomControl: false }).setView([7.87, 80.77], 8);
+L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap' }).addTo(map);
+const id = location.hash.slice(1);
+function setSign(a, b) { $('sign').textContent = a; const s = document.createElement('small'); s.textContent = b || ''; $('sign').appendChild(s); }
+if (!window.FIREBASE_CONFIG || !/^[0-9a-f]{24}$/.test(id)) setSign('Trip not found', 'Ask for a new link.');
+else {
+  firebase.initializeApp(FIREBASE_CONFIG);
+  let me = null, stop = null, fitted = false, data = null;
+  const render = () => {
+    if (!data) return;
+    const d = data;
+    setSign(`${d.name} is going to ${d.dest.name}`, ago(d.updatedAt?.toMillis?.()));
+    if (!stop) stop = L.circleMarker([d.dest.lat, d.dest.lon], { radius: 10, color: '#fff', weight: 3, fillColor: '#c4161c', fillOpacity: 1 }).addTo(map);
+    if (d.lat != null) {
+      if (!me) me = L.circleMarker([d.lat, d.lon], { radius: 9, color: '#fff', weight: 3, fillColor: '#1a73e8', fillOpacity: 1 }).addTo(map);
+      else me.setLatLng([d.lat, d.lon]);
+      $('dist').textContent = fmt(dist(d.lat, d.lon, d.dest.lat, d.dest.lon)) + ' to go';
+      if (!fitted) { map.fitBounds(L.latLngBounds([[d.lat, d.lon], [d.dest.lat, d.dest.lon]]), { padding: [40, 40], paddingBottomRight: [40, 200] }); fitted = true; }
+    } else if (!fitted) { map.setView([d.dest.lat, d.dest.lon], 13); fitted = true; }
+    if (d.status === 'arrived') { $('dist').textContent = 'Arrived'; $('dist').className = 'big done'; }
+    if (d.status === 'cancelled') { $('dist').textContent = 'Trip ended'; }
+    $('info').textContent = d.status === 'travelling' ? 'Live location from Wake Me There' : '';
+  };
+  firebase.firestore().collection('trips').doc(id).onSnapshot(s => {
+    if (!s.exists) { setSign('Trip not found', 'Ask for a new link.'); return; }
+    data = s.data(); render();
+  }, () => setSign('Trip not found', 'Ask for a new link.'));
+  setInterval(render, 30000);
+}
+}
+</script>
+</body></html>
