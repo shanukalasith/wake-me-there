@@ -26,6 +26,14 @@ service cloud.firestore {
       allow update, delete: if request.auth != null && resource.data.uid == request.auth.uid
         && request.resource.data.uid == resource.data.uid;
     }
+    // Feedback from the download page: anyone can send, only the admin can read.
+    match /feedback/{id} {
+      allow create: if request.resource.data.text is string
+        && request.resource.data.text.size() > 0 && request.resource.data.text.size() <= 1500
+        && request.resource.data.rating is int && request.resource.data.rating >= 0 && request.resource.data.rating <= 5
+        && request.resource.data.keys().hasOnly(['rating', 'text', 'name', 'contact', 'ua', 'at']);
+      allow read, delete: if isAdmin();
+    }
     // One record per started trip, for the admin's popular-stops and daily-users stats.
     match /tripsLog/{id} {
       allow create: if request.auth != null && request.resource.data.uid == request.auth.uid;

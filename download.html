@@ -75,6 +75,19 @@ h2{font-size:clamp(28px,4vw,40px);line-height:1.08;margin:0 0 10px;text-wrap:bal
 .band .dl{margin-top:8px}
 footer{padding:28px 0;color:var(--muted);font-size:14px;text-align:center}
 footer a{margin:0 8px}
+.fb{display:grid;grid-template-columns:minmax(0,.8fr) minmax(0,1.2fr);gap:32px;align-items:start}
+.fb form{background:#fff;border:1px solid #dde7e1;border-radius:20px;padding:22px;display:grid;gap:12px}
+.fb label{font-weight:600;font-size:15px}
+.fb input,.fb textarea{width:100%;font:inherit;font-size:16px;padding:12px;border:1px solid #cfdcd5;border-radius:12px;background:#fff;color:var(--ink)}
+.fb textarea{min-height:110px;resize:vertical}
+.stars{display:flex;gap:6px}
+.stars button{width:46px;height:46px;border:0;border-radius:12px;background:var(--soft);cursor:pointer;display:grid;place-items:center}
+.stars button svg{width:26px;height:26px;fill:#cfdcd5}
+.stars button.on svg{fill:var(--y)}
+.send{background:var(--g2);color:#fff;border:0;border-radius:14px;min-height:52px;font:800 17px Overpass,system-ui,sans-serif;cursor:pointer}
+.send:disabled{opacity:.5}
+.fbmsg{min-height:1.4em;font-weight:600}
+@media(max-width:820px){.fb{grid-template-columns:1fr}}
 @media(max-width:820px){.hgrid{grid-template-columns:1fr;padding-bottom:56px}.phoneBox{order:-1;margin-bottom:8px}.phone{width:min(240px,64vw)}h1{margin-top:10px}}
 </style></head>
 <body>
@@ -141,6 +154,27 @@ footer a{margin:0 8px}
   </div>
 </section>
 
+<section id="feedback">
+  <div class="wrap fb">
+    <div>
+      <h2>Tell us what you think</h2>
+      <p class="sub">Did it wake you on time? Something confusing? Ideas for new features? Every message is read and helps make the app better for everyone.</p>
+    </div>
+    <form id="fbForm" autocomplete="off">
+      <label>Your rating</label>
+      <div class="stars" id="stars"></div>
+      <label for="fbName">Name (optional)</label>
+      <input id="fbName" maxlength="60">
+      <label for="fbContact">Email or phone, if you'd like a reply (optional)</label>
+      <input id="fbContact" maxlength="80">
+      <label for="fbText">Your feedback</label>
+      <textarea id="fbText" maxlength="1500" required placeholder="It woke me 1 km before Kandy, perfect! Could you add…"></textarea>
+      <button class="send" id="fbSend">Send feedback</button>
+      <div class="fbmsg" id="fbMsg"></div>
+    </form>
+  </div>
+</section>
+
 <section class="band">
   <div class="wrap">
     <h2>Never miss your stop again</h2>
@@ -151,5 +185,35 @@ footer a{margin:0 8px}
   </div>
 </section>
 
-<footer>© 2026 Wake Me There · <a href="./">Web version</a><a href="privacy.html">Privacy policy</a><br>Maps © OpenStreetMap contributors</footer>
+<footer>© 2026 Wake Me There · <a href="#feedback">Send feedback</a><a href="./">Web version</a><a href="privacy.html">Privacy policy</a><br>Maps © OpenStreetMap contributors</footer>
+<script src="firebase-config.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
+<script>
+{
+  const $ = id => document.getElementById(id);
+  const star = '<svg viewBox="0 0 24 24"><path d="M12 2l3 6.6 7.2.8-5.4 4.9 1.5 7.1L12 17.8 5.7 21.4l1.5-7.1L1.8 9.4 9 8.6z"/></svg>';
+  let rating = 0;
+  $('stars').innerHTML = [1,2,3,4,5].map(i => `<button type="button" data-v="${i}" aria-label="${i} star${i>1?'s':''}">${star}</button>`).join('');
+  const paint = () => $('stars').querySelectorAll('button').forEach(b => b.classList.toggle('on', +b.dataset.v <= rating));
+  $('stars').onclick = e => { const b = e.target.closest('button'); if (b) { rating = +b.dataset.v; paint(); } };
+  $('fbForm').onsubmit = async e => {
+    e.preventDefault();
+    const text = $('fbText').value.trim();
+    if (!text) { $('fbMsg').textContent = 'Please write a few words first.'; return; }
+    if (!window.FIREBASE_CONFIG || !window.firebase) { $('fbMsg').textContent = 'Feedback is not available right now. Please try again later.'; return; }
+    $('fbSend').disabled = true; $('fbMsg').textContent = 'Sending…';
+    try {
+      if (!firebase.apps.length) firebase.initializeApp(FIREBASE_CONFIG);
+      await firebase.firestore().collection('feedback').add({
+        rating, text, name: $('fbName').value.trim(), contact: $('fbContact').value.trim(),
+        ua: navigator.userAgent.slice(0, 200), at: firebase.firestore.FieldValue.serverTimestamp()
+      });
+      $('fbForm').reset(); rating = 0; paint();
+      $('fbMsg').textContent = 'Thank you! Your feedback was sent.';
+    } catch (err) { $('fbMsg').textContent = 'Could not send. Check your internet and try again.'; }
+    $('fbSend').disabled = false;
+  };
+}
+</script>
 </body></html>

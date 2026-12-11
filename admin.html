@@ -23,6 +23,9 @@ summary{cursor:pointer;color:#ffc629;font-weight:600;padding:4px 0}
 .bar span:last-child{text-align:right}
 .bar span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .pop{grid-template-columns:1fr 2.5em}
+.fbi{border-top:1px solid #ffffff1a;padding:8px 0;font-size:14px}
+.fbi b{color:#ffc629}
+.fbi small{display:block;color:#a9c7ba}
 .msg{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:#0b3d2e;color:#fff;z-index:2000;padding:24px;text-align:center}
 .msg button{min-height:48px;padding:0 20px;border:0;border-radius:12px;background:#fff;color:#0b3d2e;font:800 16px inherit;cursor:pointer;margin-top:12px}
 code{background:#ffffff22;padding:2px 6px;border-radius:6px;user-select:all;word-break:break-all}
@@ -32,6 +35,7 @@ code{background:#ffffff22;padding:2px 6px;border-radius:6px;user-select:all;word
 <div class="wrap"><aside><h1>Riders live</h1><div id="count">Loading…</div>
 <details id="stats" open><summary>Last 7 days</summary>
 <div class="st"><div class="sth">Daily users</div><div id="daily"></div><div class="sth">Popular stops</div><div id="popular"></div></div></details>
+<details id="fbBox"><summary>Feedback (<span id="fbCount">0</span>)</summary><div id="fbList"></div></details>
 <div class="sth" style="padding:8px 16px 4px">Riders</div><div id="list"></div></aside><div id="map"></div></div>
 <div class="msg" id="msg"><div><p id="msgText">Loading…</p><button id="signBtn" style="display:none">Sign in with Google</button></div></div>
 <script src="vendor/leaflet.js"></script>
@@ -103,6 +107,15 @@ else {
       }).join('');
       const top = Object.entries(stops).sort((a, b) => b[1] - a[1]).slice(0, 8), pmax = Math.max(1, ...top.map(x => x[1]));
       $('popular').innerHTML = top.map(([n, c]) => `<div class="bar pop"><span>${esc(n)}<i style="width:${(c / pmax * 100).toFixed(0)}%;margin-top:3px"></i></span><span>${c}</span></div>`).join('') || '<div class="sth">No trips yet.</div>';
+    }, () => {});
+  });
+  // ---- Feedback ----
+  auth.onAuthStateChanged(u => {
+    if (!u) return;
+    db.collection('feedback').orderBy('at', 'desc').limit(100).onSnapshot(snap => {
+      $('fbCount').textContent = snap.size;
+      $('fbList').innerHTML = snap.docs.map(d => { const x = d.data(), t = x.at && x.at.toDate ? x.at.toDate().toLocaleString() : '';
+        return `<div class="fbi"><b>${'★'.repeat(x.rating || 0)}${'☆'.repeat(5 - (x.rating || 0))}</b> ${esc(x.name || 'Anonymous')}<small>${esc(t)}${x.contact ? ' · ' + esc(x.contact) : ''}</small>${esc(x.text)}</div>`; }).join('') || '<div class="sth">No feedback yet.</div>';
     }, () => {});
   });
   $('list').onclick = e => { const b = e.target.closest('[data-i]'); if (!b) return; const r = rows[+b.dataset.i]; map.setView([r.lat, r.lon], 15); markers[r.id]?.openPopup(); };
