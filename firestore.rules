@@ -1,9 +1,9 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    // Replace ADMIN_UID with the ID shown on admin.html after you sign in there.
+    // Admin accounts (IDs shown on admin.html after signing in). Add more IDs to the list for more admins.
     function isAdmin() {
-      return request.auth != null && request.auth.uid in ['ADMIN_UID'];
+      return request.auth != null && request.auth.uid in ['x6MyJ7IoIeVNJurSVi3AjADdkCa2'];
     }
     function isSelf(uid) {
       return request.auth != null && request.auth.uid == uid;
