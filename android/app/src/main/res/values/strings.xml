@@ -5,5 +5,5 @@
     <string name="channel_alarm">Arrival alarm</string>
     <string name="channel_ready">Get-ready warning</string>
     <!-- OAuth "Web client" ID from Google Cloud / Firebase, for Google sign-in inside the app. Empty = sign-in off. -->
-    <string name="google_web_client_id" translatable="false"></string>
+    <string name="google_web_client_id" translatable="false">1088077828961-a9e2nspcn1phe8l2lobcp4pq8eojf2b7.apps.googleusercontent.com</string>
 </resources>
