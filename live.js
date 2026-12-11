@@ -57,7 +57,11 @@
     btn.onclick = async () => {
       err.textContent = '';
       try {
-        if (!auth.currentUser) await auth.signInWithPopup(new firebase.auth.GoogleAuthProvider());
+        if (!auth.currentUser) {
+          const prov = new firebase.auth.GoogleAuthProvider();
+          try { await auth.signInWithPopup(prov); }
+          catch (e) { if (/popup-blocked|operation-not-supported/.test(e.code || '')) return auth.signInWithRedirect(prov); throw e; }
+        }
         await db.collection('users').doc(auth.currentUser.uid).set({
           name: auth.currentUser.displayName || '', consentVersion: CONSENT_VERSION, consentAt: TS()
         }, { merge: true });

@@ -52,7 +52,7 @@ else {
   const map = L.map('map').setView([7.87, 80.77], 8);
   L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap' }).addTo(map);
   const markers = {}; let rows = [], unsub = null;
-  $('signBtn').onclick = () => auth.signInWithPopup(new firebase.auth.GoogleAuthProvider()).catch(e => show('Sign-in failed: ' + esc(e.message), true));
+  $('signBtn').onclick = () => { const prov = new firebase.auth.GoogleAuthProvider(); auth.signInWithPopup(prov).catch(e => { if (/popup-blocked|operation-not-supported/.test(e.code || '')) return auth.signInWithRedirect(prov); show('Sign-in failed: ' + esc(e.message), true); }); };
   auth.onAuthStateChanged(u => {
     if (unsub) { unsub(); unsub = null; }
     if (!u) { show('Admin sign-in', true); return; }
