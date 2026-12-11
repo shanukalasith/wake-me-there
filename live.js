@@ -57,6 +57,10 @@
     btn.onclick = async () => {
       err.textContent = '';
       try {
+        if (!auth.currentUser && window.Android) {
+          const token = await new Promise((ok, no) => { window.onNativeSignIn = (tk, e) => tk ? ok(tk) : no(new Error(e || 'cancelled')); Android.signIn(); });
+          await auth.signInWithCredential(firebase.auth.GoogleAuthProvider.credential(token));
+        }
         if (!auth.currentUser) {
           const prov = new firebase.auth.GoogleAuthProvider();
           try { await auth.signInWithPopup(prov); }

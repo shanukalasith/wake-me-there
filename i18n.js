@@ -24,7 +24,7 @@ window.I18N = {
     consentText: "This app shares your live location with the Wake Me There admin whenever the app is open, together with your Google name and the stop you're travelling to. It stops when you close the app or sign out.",
     agree: 'I agree to share my location as described in the privacy policy.', continueGoogle: 'Continue with Google',
     sharing: 'Sharing location', tapStop: 'Tap again to stop and sign out', snoozed: 'Snoozed. It will ring again soon.',
-    timeAlarmSet: 'Backup alarm at {t}', findingYou: 'Finding you…', noGps: 'This browser has no GPS access'
+    timeAlarmSet: 'Backup alarm at {t}', findingYou: 'Finding you…', noGps: 'This browser has no GPS access', lockOk: "You can lock your phone. It will ring when you're near."
   },
   si: {
     search: 'ඔබේ නැවතුම සොයන්න, උදා: මහනුවර දුම්රිය ස්ථානය', chooseStop: 'ඔබේ නැවතුම තෝරන්න', searchOrTap: 'ඉහළින් සොයන්න, නැතහොත් සිතියම මත ඔබන්න',
@@ -50,7 +50,7 @@ window.I18N = {
     consentText: 'යෙදුම විවෘතව ඇති සෑම විටම, ඔබේ Google නම සහ ඔබ යන නැවතුම සමඟ ඔබේ සජීවී ස්ථානය Wake Me There පරිපාලක සමඟ බෙදා ගනී. යෙදුම වසා දැමූ විට හෝ ඉවත් වූ විට එය නතර වේ.',
     agree: 'පෞද්ගලිකත්ව ප්‍රතිපත්තියේ සඳහන් පරිදි මගේ ස්ථානය බෙදා ගැනීමට මම එකඟ වෙමි.', continueGoogle: 'Google සමඟ ඉදිරියට',
     sharing: 'ස්ථානය බෙදා ගනී', tapStop: 'නැවැත්වීමට නැවත ඔබන්න', snoozed: 'නිහඬ කළා. ඉක්මනින් නැවත නාද වේ.',
-    timeAlarmSet: '{t} ට උපස්ථ එලාමය', findingYou: 'ඔබව සොයමින්…', noGps: 'මෙම බ්‍රව්සරයට GPS නැත'
+    timeAlarmSet: '{t} ට උපස්ථ එලාමය', findingYou: 'ඔබව සොයමින්…', noGps: 'මෙම බ්‍රව්සරයට GPS නැත', lockOk: 'ඔබට දුරකථනය අගුළු දැමිය හැක. ඔබ ළං වූ විට එය නාද වේ.'
   },
   ta: {
     search: 'உங்கள் நிறுத்தத்தைத் தேடுங்கள், எ.கா. கண்டி நிலையம்', chooseStop: 'உங்கள் நிறுத்தத்தைத் தேர்ந்தெடுக்கவும்', searchOrTap: 'மேலே தேடுங்கள் அல்லது வரைபடத்தில் தட்டுங்கள்',
@@ -76,7 +76,7 @@ window.I18N = {
     consentText: 'செயலி திறந்திருக்கும் போதெல்லாம், உங்கள் Google பெயர் மற்றும் நீங்கள் செல்லும் நிறுத்தத்துடன் உங்கள் நேரடி இருப்பிடம் Wake Me There நிர்வாகியுடன் பகிரப்படும். செயலியை மூடும்போது அல்லது வெளியேறும்போது இது நிற்கும்.',
     agree: 'தனியுரிமைக் கொள்கையில் விவரிக்கப்பட்டபடி என் இருப்பிடத்தைப் பகிர ஒப்புக்கொள்கிறேன்.', continueGoogle: 'Google மூலம் தொடரவும்',
     sharing: 'இருப்பிடம் பகிரப்படுகிறது', tapStop: 'நிறுத்த மீண்டும் தட்டவும்', snoozed: 'உறக்கநிலை. விரைவில் மீண்டும் ஒலிக்கும்.',
-    timeAlarmSet: '{t} இல் காப்பு அலாரம்', findingYou: 'உங்களைத் தேடுகிறது…', noGps: 'இந்த உலாவியில் GPS இல்லை'
+    timeAlarmSet: '{t} இல் காப்பு அலாரம்', findingYou: 'உங்களைத் தேடுகிறது…', noGps: 'இந்த உலாவியில் GPS இல்லை', lockOk: 'நீங்கள் தொலைபேசியைப் பூட்டலாம். அருகில் வந்ததும் ஒலிக்கும்.'
   }
 };
 (function () {

@@ -5,357 +5,214 @@ import android.annotation.SuppressLint
 import android.app.NotificationManager
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.graphics.Color
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.PowerManager
 import android.provider.Settings
-import android.view.KeyEvent
-import android.view.inputmethod.EditorInfo
-import android.view.inputmethod.InputMethodManager
-import android.widget.Toast
+import android.webkit.GeolocationPermissions
+import android.webkit.JavascriptInterface
+import android.webkit.WebChromeClient
+import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
-import androidx.lifecycle.Lifecycle
+import androidx.credentials.CredentialManager
+import androidx.credentials.CustomCredential
+import androidx.credentials.GetCredentialRequest
 import androidx.lifecycle.lifecycleScope
-import androidx.lifecycle.repeatOnLifecycle
-import com.google.android.gms.location.LocationServices
+import androidx.webkit.WebViewAssetLoader
+import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
+import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import kotlinx.coroutines.launch
-import lk.wakeapp.databinding.ActivityMainBinding
-import org.osmdroid.config.Configuration
-import org.osmdroid.events.MapEventsReceiver
-import org.osmdroid.tileprovider.tilesource.TileSourceFactory
-import org.osmdroid.util.GeoPoint
-import org.osmdroid.views.CustomZoomButtonsController
-import org.osmdroid.views.overlay.MapEventsOverlay
-import org.osmdroid.views.overlay.Marker
-import org.osmdroid.views.overlay.Polygon
-import org.osmdroid.views.overlay.mylocation.GpsMyLocationProvider
-import org.osmdroid.views.overlay.mylocation.MyLocationNewOverlay
+import org.json.JSONObject
 
+/**
+ * Shows the web app (bundled in the APK) and gives it native powers through `window.Android`:
+ * background tracking and a lock-screen alarm, Google sign-in, sharing and opening other apps.
+ */
 class MainActivity : AppCompatActivity() {
 
-    private lateinit var b: ActivityMainBinding
-    private lateinit var saved: SavedStops
-    private var myLocation: MyLocationNewOverlay? = null
-    private var marker: Marker? = null
-    private var circle: Polygon? = null
-    private var destination: Stop? = null
-    private var running = false
+    companion object {
+        private const val HOST = "appassets.androidplatform.net"
+        private const val START_URL = "https://$HOST/assets/www/index.html"
+    }
 
+    private lateinit var web: WebView
     private val prefs by lazy { getSharedPreferences("settings", MODE_PRIVATE) }
+    private var pendingTrip: Trip? = null
+    private var geoCallback: (() -> Unit)? = null
 
     private val permissionLauncher =
-        registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { res ->
-            if (res[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
-                res[Manifest.permission.ACCESS_COARSE_LOCATION] == true
-            ) {
-                enableMyLocation()
-                if (pendingStart) startTrip()
-            } else {
-                pendingStart = false
-                Toast.makeText(this, "Location permission is needed to know when you're near your stop", Toast.LENGTH_LONG).show()
-            }
+        registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+            geoCallback?.invoke(); geoCallback = null
+            pendingTrip?.let { t -> pendingTrip = null; if (hasLocation()) launchTrip(t) else js("window.onNativeTrip && onNativeTrip(false)") }
         }
-    private var pendingStart = false
 
+    @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        Configuration.getInstance().apply {
-            load(applicationContext, getSharedPreferences("osmdroid", MODE_PRIVATE))
-            userAgentValue = packageName
+        setContentView(R.layout.activity_main)
+        web = findViewById(R.id.web)
+
+        val loader = WebViewAssetLoader.Builder()
+            .setDomain(HOST)
+            .addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(this))
+            .build()
+
+        web.settings.apply {
+            javaScriptEnabled = true
+            domStorageEnabled = true
+            setGeolocationEnabled(true)
+            mediaPlaybackRequiresUserGesture = false
+            setSupportMultipleWindows(false)
+            javaScriptCanOpenWindowsAutomatically = true
         }
-        b = ActivityMainBinding.inflate(layoutInflater)
-        setContentView(b.root)
-        saved = SavedStops(this)
+        web.addJavascriptInterface(Bridge(), "Android")
+        web.webViewClient = object : WebViewClient() {
+            override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? =
+                loader.shouldInterceptRequest(request.url)
 
-        setupMap()
-        setupControls()
-        observeService()
-
-        if (hasLocationPermission()) enableMyLocation()
-        else permissionLauncher.launch(locationPermissions())
-    }
-
-    // ---------------- Map ----------------
-
-    private fun setupMap() = with(b.map) {
-        setTileSource(TileSourceFactory.MAPNIK)
-        setMultiTouchControls(true)
-        zoomController.setVisibility(CustomZoomButtonsController.Visibility.NEVER)
-        controller.setZoom(12.0)
-        controller.setCenter(GeoPoint(6.9271, 79.8612)) // Colombo until GPS is known
-
-        overlays.add(MapEventsOverlay(object : MapEventsReceiver {
-            override fun singleTapConfirmedHelper(p: GeoPoint?) = false
-            override fun longPressHelper(p: GeoPoint?): Boolean {
-                if (p == null || running) return false
-                val pin = Stop("Dropped pin", p.latitude, p.longitude)
-                setDestination(pin, recenter = false)
-                lifecycleScope.launch {
-                    PlaceSearch.nameFor(p.latitude, p.longitude)?.let { name ->
-                        if (destination == pin) setDestination(pin.copy(name = name), recenter = false)
-                    }
-                }
+            override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+                val u = request.url
+                if (u.host == HOST) return false
+                openExternal(u.toString())
                 return true
             }
-        }))
-    }
-
-    @SuppressLint("MissingPermission")
-    private fun enableMyLocation() {
-        if (myLocation != null) return
-        val overlay = MyLocationNewOverlay(GpsMyLocationProvider(this), b.map)
-        overlay.enableMyLocation()
-        b.map.overlays.add(overlay)
-        myLocation = overlay
-        if (destination == null) {
-            LocationServices.getFusedLocationProviderClient(this).lastLocation.addOnSuccessListener { loc ->
-                if (loc != null && destination == null) {
-                    b.map.controller.animateTo(GeoPoint(loc.latitude, loc.longitude), 15.0, 800L)
+        }
+        web.webChromeClient = object : WebChromeClient() {
+            override fun onGeolocationPermissionsShowPrompt(origin: String, callback: GeolocationPermissions.Callback) {
+                if (hasLocation()) callback.invoke(origin, true, false)
+                else {
+                    geoCallback = { callback.invoke(origin, hasLocation(), false) }
+                    permissionLauncher.launch(permissions())
                 }
             }
         }
-    }
-
-    private fun setDestination(stop: Stop, recenter: Boolean = true) {
-        destination = stop
-        val point = GeoPoint(stop.lat, stop.lon)
-        marker?.let { b.map.overlays.remove(it) }
-        marker = Marker(b.map).apply {
-            position = point
-            setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_BOTTOM)
-            title = stop.name
-        }
-        b.map.overlays.add(marker)
-        drawCircle()
-        if (recenter) b.map.controller.animateTo(point, 15.0, 800L)
-        b.destinationText.text = stop.name.substringBefore(',')
-        b.startButton.isEnabled = true
-        b.saveButton.isEnabled = true
-        b.map.invalidate()
-    }
-
-    private fun drawCircle() {
-        val d = destination ?: return
-        circle?.let { b.map.overlays.remove(it) }
-        circle = Polygon(b.map).apply {
-            points = Polygon.pointsAsCircle(GeoPoint(d.lat, d.lon), radius().toDouble())
-            fillPaint.color = Color.argb(50, 11, 110, 79)
-            outlinePaint.color = Color.argb(180, 11, 110, 79)
-            outlinePaint.strokeWidth = 4f
-            setOnClickListener { _, _, _ -> false }
-        }
-        b.map.overlays.add(1, circle)
-        b.map.invalidate()
-    }
-
-    // ---------------- Controls ----------------
-
-    private fun radius() = b.radiusSlider.value.toInt()
-
-    private fun setupControls() {
-        b.radiusSlider.value = prefs.getInt("radius", 500).toFloat().coerceIn(200f, 5000f)
-        updateRadiusLabel()
-        b.radiusSlider.addOnChangeListener { _, _, _ ->
-            updateRadiusLabel()
-            drawCircle()
-            prefs.edit().putInt("radius", radius()).apply()
-        }
-
-        b.searchButton.setOnClickListener { doSearch() }
-        b.searchInput.setOnEditorActionListener { _, actionId, event ->
-            if (actionId == EditorInfo.IME_ACTION_SEARCH ||
-                (event?.keyCode == KeyEvent.KEYCODE_ENTER && event.action == KeyEvent.ACTION_DOWN)
-            ) { doSearch(); true } else false
-        }
-        b.myLocationButton.setOnClickListener {
-            myLocation?.myLocation?.let { b.map.controller.animateTo(it, 16.0, 600L) }
-                ?: Toast.makeText(this, "Finding your location…", Toast.LENGTH_SHORT).show()
-        }
-        b.startButton.setOnClickListener {
-            if (running) TrackingService.stop(this) else startTrip()
-        }
-        b.saveButton.setOnClickListener { saveCurrentStop() }
-        b.savedButton.setOnClickListener { showSavedStops() }
-    }
-
-    private fun updateRadiusLabel() {
-        b.radiusLabel.text = "Wake me ${Geo.format(radius().toDouble())} before my stop"
-    }
-
-    private fun doSearch() {
-        val q = b.searchInput.text.toString().trim()
-        if (q.isEmpty() || running) return
-        (getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager)
-            .hideSoftInputFromWindow(b.searchInput.windowToken, 0)
-        val here = myLocation?.myLocation ?: b.map.mapCenter.let { GeoPoint(it.latitude, it.longitude) }
-        lifecycleScope.launch {
-            val results = runCatching { PlaceSearch.search(q, here.latitude, here.longitude) }
-            results.onFailure {
-                Toast.makeText(this@MainActivity, "Search failed. Check your internet connection.", Toast.LENGTH_LONG).show()
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                web.evaluateJavascript("window.nativeBack ? nativeBack() : false") { handled ->
+                    if (handled != "true") { if (web.canGoBack()) web.goBack() else finish() }
+                }
             }
-            val list = results.getOrNull() ?: return@launch
-            if (list.isEmpty()) {
-                Toast.makeText(this@MainActivity, "No places found. Try another name, or long-press the map.", Toast.LENGTH_LONG).show()
-                return@launch
-            }
-            AlertDialog.Builder(this@MainActivity)
-                .setTitle("Choose your stop")
-                .setItems(list.map { it.name }.toTypedArray()) { _, i -> setDestination(list[i]) }
-                .setNegativeButton(android.R.string.cancel, null)
-                .show()
-        }
+        })
+        if (savedInstanceState == null) web.loadUrl(START_URL) else web.restoreState(savedInstanceState)
     }
 
-    private fun saveCurrentStop() {
-        val d = destination ?: return
-        val input = android.widget.EditText(this).apply {
-            setText(d.name.substringBefore(','))
-            setSelection(text.length)
-        }
-        AlertDialog.Builder(this)
-            .setTitle("Save stop as")
-            .setView(input)
-            .setPositiveButton("Save") { _, _ ->
-                val name = input.text.toString().trim().ifEmpty { d.name }
-                saved.add(d.copy(name = name))
-                Toast.makeText(this, "Saved \"$name\"", Toast.LENGTH_SHORT).show()
-            }
-            .setNegativeButton(android.R.string.cancel, null)
-            .show()
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        web.saveState(outState)
     }
 
-    private fun showSavedStops() {
-        val list = saved.all()
-        if (list.isEmpty()) {
-            Toast.makeText(this, "No saved stops yet. Pick a stop and tap Save stop.", Toast.LENGTH_LONG).show()
-            return
-        }
-        val dialog = AlertDialog.Builder(this)
-            .setTitle("Saved stops (long-press to delete)")
-            .setItems(list.map { it.name }.toTypedArray()) { _, i -> if (!running) setDestination(list[i]) }
-            .setNegativeButton(android.R.string.cancel, null)
-            .create()
-        dialog.setOnShowListener {
-            dialog.listView.setOnItemLongClickListener { _, _, i, _ ->
-                AlertDialog.Builder(this)
-                    .setMessage("Delete \"${list[i].name}\"?")
-                    .setPositiveButton("Delete") { _, _ -> saved.remove(list[i]); dialog.dismiss() }
-                    .setNegativeButton(android.R.string.cancel, null)
-                    .show()
-                true
-            }
-        }
-        dialog.show()
+    override fun onResume() {
+        super.onResume()
+        js("window.onNativeResume && onNativeResume()")
     }
 
-    // ---------------- Starting a trip ----------------
+    private fun js(code: String) = runOnUiThread { if (::web.isInitialized) web.evaluateJavascript(code, null) }
 
-    private fun startTrip() {
-        val d = destination ?: return
-        if (!hasLocationPermission() || !hasNotificationPermission()) {
-            pendingStart = true
-            permissionLauncher.launch(locationPermissions())
-            return
-        }
-        pendingStart = false
-        if (!canShowFullScreen()) {
+    private fun openExternal(url: String) = runOnUiThread {
+        runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+    }
+
+    // ---------------- Permissions ----------------
+
+    private fun permissions(): Array<String> {
+        val p = mutableListOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
+        if (Build.VERSION.SDK_INT >= 33) p += Manifest.permission.POST_NOTIFICATIONS
+        return p.toTypedArray()
+    }
+
+    private fun hasLocation() =
+        ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
+            ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+
+    private fun hasNotifications() = Build.VERSION.SDK_INT < 33 ||
+        ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+
+    // ---------------- Trips ----------------
+
+    private fun requestTrip(t: Trip) {
+        if (!hasLocation() || !hasNotifications()) { pendingTrip = t; permissionLauncher.launch(permissions()); return }
+        launchTrip(t)
+    }
+
+    private fun launchTrip(t: Trip) {
+        TrackingService.start(this, t)
+        js("window.onNativeTrip && onNativeTrip(true)")
+        if (Build.VERSION.SDK_INT >= 34 && !(getSystemService(NOTIFICATION_SERVICE) as NotificationManager).canUseFullScreenIntent()) {
             AlertDialog.Builder(this)
-                .setTitle("Allow the alarm screen")
                 .setMessage("So the alarm can appear over your lock screen, please allow \"full screen notifications\" for this app.")
                 .setPositiveButton("Open settings") { _, _ ->
-                    startActivity(Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, Uri.parse("package:$packageName")))
+                    runCatching { startActivity(Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, Uri.parse("package:$packageName"))) }
                 }
-                .setNegativeButton("Start anyway") { _, _ -> launchService(d) }
-                .show()
+                .setNegativeButton("Not now", null).show()
             return
         }
-        launchService(d)
-    }
-
-    private fun launchService(d: Stop) {
-        TrackingService.start(this, d, radius())
         maybeAskBatteryExemption()
     }
 
-    /** Some phones (Xiaomi, Samsung, Oppo…) kill background apps; ask once to be exempted. */
+    /** Samsung, Xiaomi, Oppo… stop background apps; ask once to be left alone. */
     private fun maybeAskBatteryExemption() {
         val pm = getSystemService(POWER_SERVICE) as PowerManager
         if (pm.isIgnoringBatteryOptimizations(packageName) || prefs.getBoolean("asked_battery", false)) return
         prefs.edit().putBoolean("asked_battery", true).apply()
         AlertDialog.Builder(this)
             .setTitle("Keep the alarm reliable")
-            .setMessage("Some phones stop apps in the background to save battery, which could stop your alarm. In the next screen, find \"${getString(R.string.app_name)}\" and choose \"Don't optimise\" / \"Unrestricted\".")
+            .setMessage("Some phones stop apps in the background to save battery, which could stop your alarm. On the next screen open Battery and choose \"Unrestricted\" (Samsung) or \"Don't optimise\".")
             .setPositiveButton("Open settings") { _, _ ->
-                runCatching { startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) }
+                runCatching { startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName"))) }
             }
             .setNegativeButton("Not now", null)
             .show()
     }
 
-    private fun canShowFullScreen(): Boolean =
-        Build.VERSION.SDK_INT < 34 ||
-            (getSystemService(NOTIFICATION_SERVICE) as NotificationManager).canUseFullScreenIntent()
+    // ---------------- Google sign-in ----------------
 
-    private fun locationPermissions(): Array<String> {
-        val p = mutableListOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
-        if (Build.VERSION.SDK_INT >= 33) p += Manifest.permission.POST_NOTIFICATIONS
-        return p.toTypedArray()
-    }
-
-    private fun hasLocationPermission() =
-        ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
-            ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
-
-    private fun hasNotificationPermission() =
-        Build.VERSION.SDK_INT < 33 ||
-            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
-
-    // ---------------- Service state -> UI ----------------
-
-    private fun observeService() {
+    private fun googleSignIn() {
+        val clientId = getString(R.string.google_web_client_id)
+        if (clientId.isBlank()) { js("window.onNativeSignIn && onNativeSignIn(null, 'not-configured')"); return }
         lifecycleScope.launch {
-            repeatOnLifecycle(Lifecycle.State.STARTED) {
-                TrackingService.state.collect { s ->
-                    running = s.running
-                    if (s.running && s.stop != null) {
-                        if (destination != s.stop) {
-                            b.radiusSlider.value = s.radiusM.toFloat().coerceIn(200f, 5000f)
-                            setDestination(s.stop)
-                        }
-                        b.statusText.visibility = android.view.View.VISIBLE
-                        b.statusText.text = when {
-                            s.ringing -> "Alarm ringing!"
-                            s.distanceM != null -> "Tracking · ${Geo.format(s.distanceM)} to go. You can lock your phone."
-                            else -> "Tracking · waiting for GPS…"
-                        }
-                        b.startButton.text = getString(R.string.stop)
-                        b.startButton.isEnabled = true
-                    } else {
-                        b.statusText.visibility = android.view.View.GONE
-                        b.startButton.text = getString(R.string.start)
-                        b.startButton.isEnabled = destination != null
-                    }
-                    b.radiusSlider.isEnabled = !s.running
-                    b.searchInput.isEnabled = !s.running
-                }
+            try {
+                val req = GetCredentialRequest.Builder()
+                    .addCredentialOption(GetSignInWithGoogleOption.Builder(clientId).build())
+                    .build()
+                val res = CredentialManager.create(this@MainActivity).getCredential(this@MainActivity, req)
+                val c = res.credential
+                if (c is CustomCredential && c.type == GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
+                    val token = GoogleIdTokenCredential.createFrom(c.data).idToken
+                    js("window.onNativeSignIn && onNativeSignIn(${JSONObject.quote(token)}, null)")
+                } else js("window.onNativeSignIn && onNativeSignIn(null, 'unexpected-credential')")
+            } catch (e: Exception) {
+                js("window.onNativeSignIn && onNativeSignIn(null, ${JSONObject.quote(e.javaClass.simpleName + ": " + (e.message ?: ""))})")
             }
         }
     }
 
-    override fun onResume() {
-        super.onResume()
-        b.map.onResume()
-        myLocation?.enableMyLocation()
-    }
+    // ---------------- Bridge for the web app ----------------
 
-    override fun onPause() {
-        myLocation?.disableMyLocation()
-        b.map.onPause()
-        super.onPause()
+    inner class Bridge {
+        @JavascriptInterface fun version(): String = BuildConfig.VERSION_NAME
+        @JavascriptInterface fun isRunning(): Boolean = TrackingService.running
+        @JavascriptInterface fun isRinging(): Boolean = TrackingService.ringing
+        @JavascriptInterface fun activeTrip(): String = if (TrackingService.running) ActiveTrip.load(this@MainActivity)?.toJson() ?: "" else ""
+        @JavascriptInterface fun startTrip(json: String) {
+            val t = runCatching { Trip.fromJson(json) }.getOrNull() ?: return
+            runOnUiThread { requestTrip(t) }
+        }
+        @JavascriptInterface fun stopTrip() = TrackingService.stop(this@MainActivity)
+        @JavascriptInterface fun openExternal(url: String) {
+            if (url.startsWith("https://") || url.startsWith("sms:") || url.startsWith("smsto:")) this@MainActivity.openExternal(url)
+        }
+        @JavascriptInterface fun share(text: String, url: String) = runOnUiThread {
+            val i = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, "$text\n$url")
+            runCatching { startActivity(Intent.createChooser(i, null)) }
+        }
+        @JavascriptInterface fun signIn() = runOnUiThread { googleSignIn() }
     }
 }

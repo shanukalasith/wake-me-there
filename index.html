@@ -117,7 +117,7 @@ input[type=range]{width:100%;accent-color:var(--route);height:32px}
         <button class="btn primary" id="startBtn" disabled data-t="start"></button>
       </div>
       <p class="status" id="status"></p>
-      <p class="tip"><a href="privacy.html" data-t="privacy"></a> · <span data-t="tip"></span></p>
+      <p class="tip"><a href="privacy.html" data-t="privacy"></a> · <a href="download.html" id="getApp">Android app</a> · <span id="tipText" data-t="tip"></span></p>
     </div>
   </div>
 </div>
@@ -128,7 +128,7 @@ input[type=range]{width:100%;accent-color:var(--route);height:32px}
   <div class="eta" id="rideEta"></div>
   <div class="ready" id="ready"></div>
   <p id="rideInfo"></p>
-  <p data-t="leaveOpen"></p>
+  <p id="leaveOpen" data-t="leaveOpen"></p>
   <div class="row">
     <button class="btn" id="shareBtn" data-t="shareTrip"></button>
     <button class="btn" id="cancelBtn" data-t="cancelTrip"></button>
@@ -196,6 +196,8 @@ input[type=range]{width:100%;accent-color:var(--route);height:32px}
 <script>
 {
 const $ = id => document.getElementById(id);
+const NATIVE = !!window.Android;
+const openUrl = u => NATIVE ? Android.openExternal(u) : window.open(u, '_blank', 'noopener');
 const NOM = 'https://nominatim.openstreetmap.org';
 const store = {
   get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch { return d; } },
@@ -450,7 +452,7 @@ $('saveForm').onsubmit = e => {
 };
 $('dirBtn').onclick = () => {
   if (!dest) return;
-  window.open(`https://www.google.com/maps/dir/?api=1&destination=${dest.lat},${dest.lon}&travelmode=transit`, '_blank', 'noopener');
+  openUrl(`https://www.google.com/maps/dir/?api=1&destination=${dest.lat},${dest.lon}&travelmode=transit`);
 };
 
 // ---------- Sound and vibration ----------
@@ -498,6 +500,7 @@ function notify(title, body) {
 
 // ---------- Trip ----------
 let tracking = false, watchId = null, ringing = false, vibT = null, ringT = null, timeT = null;
+let nativePoll = null, startedAt = 0;
 let warned = false, snooze = null, lastD = null, lastFix = null, speed = null, backupAt = null, shareId = null;
 function destLabel() { return dest.name === '\u0000pin' ? t('droppedPin') : short(dest.name); }
 function backupTarget(v) {
@@ -511,6 +514,7 @@ async function startTrip() {
   if (!navigator.geolocation) { toast(t('noGps')); return; }
   unlockAudio();
   if ('Notification' in window && Notification.permission === 'default') { try { await Notification.requestPermission(); } catch {} }
+  startedAt = Date.now();
   tracking = true; ringing = false; warned = false; snooze = null; lastD = null; lastFix = null; speed = null; shareId = null;
   backupAt = backupTarget($('backup').value);
   store.set('trip', { dest, r: radius(), b: $('backup').value });
@@ -525,8 +529,15 @@ async function startTrip() {
   watchId = navigator.geolocation.watchPosition(onFix, err => {
     $('rideInfo').textContent = err.code === 1 ? t('locDenied') : t('gpsWeak');
   }, { enableHighAccuracy: true, maximumAge: 3000, timeout: 30000 });
-  timeT = setInterval(() => { if (tracking && !ringing && backupAt && Date.now() >= backupAt) { backupAt = null; ring(lastD, 'time'); } }, 5000);
-  if (navigator.getBattery) navigator.getBattery().then(b => { if (b.level < 0.2 && !b.charging) toast(t('lowBattery', { p: Math.round(b.level * 100) }), 6000); }).catch(() => {});
+  if (!NATIVE) timeT = setInterval(() => { if (tracking && !ringing && backupAt && Date.now() >= backupAt) { backupAt = null; ring(lastD, 'time'); } }, 5000);
+  if (NATIVE) {
+    const keys = ['wakeUp','stopNear','timeUp','awake','snooze','tellArrived','getReady','arrivedMsg','alarmAt','to','cancelTrip','waitingGps','snoozed','lowBattery'];
+    const text = {}; keys.forEach(k => text[k] = t(k));
+    Android.startTrip(JSON.stringify({ name: destLabel(), lat: dest.lat, lon: dest.lon, radius: radius(), early: S.early, vib: S.vib, vol: S.vol,
+      backupAt: backupAt || 0, cname: S.cname, cnum: S.cnum, via: S.via, text }));
+    clearInterval(nativePoll); nativePoll = setInterval(() => { if (tracking && !Android.isRunning() && Date.now() - startedAt > 8000) endTrip(); }, 2000);
+  }
+  else if (navigator.getBattery) navigator.getBattery().then(b => { if (b.level < 0.2 && !b.charging) toast(t('lowBattery', { p: Math.round(b.level * 100) }), 6000); }).catch(() => {});
   if (window.LiveShare && window.LiveShare.tripStart) window.LiveShare.tripStart(dest);
 }
 function onFix(pos) {
@@ -549,9 +560,9 @@ function onFix(pos) {
   if (S.early && !warned && d <= preD && d > radius()) {
     warned = true;
     $('ready').textContent = t('getReady', { d: fmt(d) }); $('ready').style.display = 'block';
-    navigator.vibrate && navigator.vibrate([300, 150, 300]);
-    if (!S.vib) { startSound('beep', Math.min(S.vol, 50)); setTimeout(() => { if (!ringing) stopSound(); }, 1800); }
-    if (document.visibilityState === 'hidden') notify(t('getReady', { d: fmt(d) }), destLabel());
+    if (!NATIVE) navigator.vibrate && navigator.vibrate([300, 150, 300]);
+    if (!S.vib && !NATIVE) { startSound('beep', Math.min(S.vol, 50)); setTimeout(() => { if (!ringing) stopSound(); }, 1800); }
+    if (!NATIVE && document.visibilityState === 'hidden') notify(t('getReady', { d: fmt(d) }), destLabel());
   }
   if (d <= preD) warned = true;
   if (snooze) {
@@ -561,6 +572,7 @@ function onFix(pos) {
   if (d <= radius()) ring(d, 'near');
 }
 function ring(d, why) {
+  if (NATIVE) return; // the app's own alarm screen rings, even when locked
   ringing = true;
   $('ride').style.display = 'none';
   $('ringTitle').innerHTML = esc(t('wakeUp')) + '<br>' + esc(why === 'time' ? t('timeUp') : t('stopNear'));
@@ -583,7 +595,8 @@ function endTrip(how) {
   const arrived = ringing;
   tracking = false; ringing = false; snooze = null;
   if (watchId != null) navigator.geolocation.clearWatch(watchId); watchId = null;
-  clearInterval(timeT); silence();
+  clearInterval(timeT); clearInterval(nativePoll); silence();
+  if (NATIVE && Android.isRunning()) Android.stopTrip();
   try { wakeLock && wakeLock.release(); } catch {} wakeLock = null;
   store.set('trip', null); $('backup').value = '';
   $('ride').style.display = 'none'; $('ring').style.display = 'none';
@@ -602,28 +615,60 @@ $('tellBtn').onclick = () => {
   const place = destLabel(); endTrip();
   const msg = t('arrivedMsg', { s: place });
   let num = S.cnum.replace(/[^\d+]/g, '');
-  if (S.via === 'sms') { location.href = `sms:${num}?body=${encodeURIComponent(msg)}`; return; }
+  if (S.via === 'sms') { const u = `sms:${num}?body=${encodeURIComponent(msg)}`; if (NATIVE) Android.openExternal(u); else location.href = u; return; }
   num = num.replace(/^\+/, '').replace(/^0/, '94');
-  window.open(`https://wa.me/${num}?text=${encodeURIComponent(msg)}`, '_blank', 'noopener');
+  openUrl(`https://wa.me/${num}?text=${encodeURIComponent(msg)}`);
 };
 $('shareBtn').onclick = async () => {
   const id = window.LiveShare && window.LiveShare.shareLink && await window.LiveShare.shareLink();
   if (!id) { toast(t('shareNeedsSignin'), 4000); return; }
-  const url = new URL('track.html#' + id, location.href).href;
+  const url = 'https://shanukalasith.github.io/wake-me-there/track.html#' + id;
+  if (NATIVE) { Android.share(t('to', { s: destLabel() }), url); return; }
   if (navigator.share) { try { await navigator.share({ title: 'Wake Me There', text: t('to', { s: destLabel() }), url }); return; } catch {} }
   try { await navigator.clipboard.writeText(url); toast(t('linkCopied')); } catch { toast(url, 8000); }
 };
 
 // ---------- Language ----------
-function relabel() { applyI18n(); radiusChanged(); renderSign(); renderChips(); if (stations && $('stDlg').style.display === 'flex') renderStations(); }
+function relabel() { applyI18n(); if (NATIVE) { $('getApp').style.display = 'none'; $('leaveOpen').textContent = t('lockOk'); $('tipText').textContent = t('lockOk'); } radiusChanged(); renderSign(); renderChips(); if (stations && $('stDlg').style.display === 'flex') renderStations(); }
 document.addEventListener('langchange', relabel);
+
+// ---------- Android app hooks ----------
+function showRide() {
+  $('rideTo').textContent = t('to', { s: destLabel() });
+  $('rideDist').textContent = lastD != null ? fmt(lastD) : '—'; $('rideInfo').textContent = t('waitingGps');
+  $('ride').style.display = 'flex';
+}
+window.onNativeTrip = ok => { if (!ok) { endTrip(); toast(t('locDenied'), 5000); } };
+window.onNativeResume = () => {
+  if (!NATIVE) return;
+  const running = Android.isRunning();
+  if (tracking && !running && Date.now() - startedAt > 8000) endTrip();
+  if (!tracking && running) {
+    try {
+      const a = JSON.parse(Android.activeTrip() || 'null');
+      if (a) {
+        dest = null; setDest({ name: a.name, lat: a.lat, lon: a.lon }, false); $('radius').value = a.radius; radiusChanged();
+        tracking = true; startedAt = Date.now(); showRide();
+        if (previewWatch != null) { navigator.geolocation.clearWatch(previewWatch); previewWatch = null; }
+        watchId = navigator.geolocation.watchPosition(onFix, () => {}, { enableHighAccuracy: true, maximumAge: 3000, timeout: 30000 });
+        clearInterval(nativePoll); nativePoll = setInterval(() => { if (tracking && !Android.isRunning()) endTrip(); }, 2000);
+      }
+    } catch {}
+  }
+};
+window.nativeBack = () => {
+  for (const d of ['setDlg', 'stDlg', 'saveDlg']) if ($(d).style.display === 'flex') { $(d).style.display = 'none'; return true; }
+  if ($('results').style.display === 'block') { $('results').style.display = 'none'; return true; }
+  return false;
+};
 
 // ---------- Boot ----------
 relabel();
 const last = store.get('trip', null);
 if (last && last.dest) { $('radius').value = last.r; radiusChanged(); if (last.b) $('backup').value = last.b; setDest(last.dest); $('status').textContent = t('resume'); }
+if (NATIVE && Android.isRunning()) window.onNativeResume();
 startPreview(true);
-if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+if (!NATIVE && 'serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 }
 </script>
 </body>
